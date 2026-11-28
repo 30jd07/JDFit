@@ -1,4 +1,4 @@
-name: JDFit CI Pipeline
+name: Knewbie CI Pipeline
 
 on:
   push:

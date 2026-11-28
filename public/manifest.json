@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Knewbie – Interactive Muscle Map & Workout Generator",
+  "short_name": "Knewbie",
+  "description": "Interactive front and back anatomical muscle selector to instantly view targeted exercises, form guides, and build customized gym workout routines.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090b0f",
+  "theme_color": "#a3e635",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/knewbie-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

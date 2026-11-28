@@ -1,12 +1,12 @@
-# JDFit — Production-Grade Interactive Muscle Map & Workout Generator
+# Knewbie — Interactive Muscle Map & Workout Generator
 
-An enterprise-ready, accessible, modular fitness web application built with modern vanilla ES modules, semantic HTML5, and CSS. JDFit empowers users to target specific muscle groups via an interactive front-and-back anatomical body map, generate balanced custom workout routines across multiple training modes and equipment setups, follow live workouts with a guided timer, and estimate maximal strength using validated 1RM formulas (Brzycki & Epley).
+An accessible, modular fitness web application built with modern vanilla ES modules, semantic HTML5, and CSS. Knewbie ("A newbie who knows.") empowers users to target specific muscle groups via the interactive front-and-back **Knewbie Map**, generate balanced custom workout routines across multiple training modes and equipment setups, follow live workouts with the **Guided Workout Player** and **Know your form** skeletal animations, and estimate maximal strength using validated 1RM formulas (Brzycki & Epley).
 
 ---
 
 ## 1. Architecture & Folder Structure
 
-JDFit has been refactored from a monolithic single-file HTML script into a decoupled, modular ES module architecture that isolates data, business logic, storage, and UI presentation.
+Knewbie is built on a decoupled, modular ES module architecture that isolates data, business logic, storage, and UI presentation.
 
 ```
 ├── index.html                   # Semantic HTML5 entry point with CSP and ARIA live regions
@@ -44,7 +44,7 @@ JDFit has been refactored from a monolithic single-file HTML script into a decou
 | `workoutEngine.js` | Generates balanced routines, handles full-body fallback, sorts compound first, filters equipment (including strict zero-equipment home isolation), and configures prescriptions (timed minutes vs. reps). | **Pure Function** |
 | `oneRmCalculator.js`| Validates input (weight > 0, reps 1–12), calculates Brzycki & Epley equations, computes training percentages, and supplies medical safety disclaimers. | **Pure Function** |
 | `exerciseData.js` | Immutable catalog of exercises, biomechanical movement types, setup & execution steps, form cues, and anatomical muscle definitions. | **Data Repository** |
-| `storage.js` | Robust `StorageManager` with namespaced keys (`jdfit.preferences.v1`), quota protection, corrupted-data auto-healing, and memory cache fallback. | **Stateful Wrapper** |
+| `storage.js` | Robust `StorageManager` with namespaced keys (`knewbie.preferences.v1`), legacy migration, quota protection, corrupted-data auto-healing, and memory cache fallback. | **Stateful Wrapper** |
 | `player.js` | Live guided workout session state machine (`exercise` ➔ `rest` ➔ `finished`), stopwatch, interval timers, Web Audio synthesizer, and screen-reader announcements. | **State Machine** |
 | `utils.js` | XSS sanitization (`escapeHtml`), configuration validators, time formatters, and Web Audio API tone synthesis (zero MP3 dependencies). | **Utility** |
 | `main.js` | UI rendering, SVG body map interaction, event delegation, and view switching. | **Orchestrator** |
@@ -135,8 +135,8 @@ interface WorkoutRoutine {
   - Quick-select muscle buttons with `aria-pressed` states provide an accessible alternative for screen readers and keyboard users.
 - **ARIA Live Regions**:
   - `#appLiveRegion` (`aria-live="polite"`, `aria-atomic="true"`) announces exercise transitions, set completions, and rest timer updates to screen readers.
-- **Visible Focus States**: Explicit, high-contrast cyan focus rings (`:focus-visible`) ensure clear keyboard focus throughout the application.
-- **Color Contrast**: All text elements exceed WCAG AA 4.5:1 contrast requirements against the slate-950 dark background.
+- **Visible Focus States**: Explicit, high-contrast electric lime focus rings (`:focus-visible`) ensure clear keyboard focus throughout the application.
+- **Color Contrast**: All text elements exceed WCAG AA 4.5:1 contrast requirements against the deep charcoal dark background.
 
 ---
 
@@ -146,7 +146,7 @@ interface WorkoutRoutine {
   `default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self';`
 - **Zero API Key Exposure**: The client application contains zero hardcoded API keys or external server credentials.
 - **XSS Prevention**: Dynamic user-driven text is escaped via `escapeHtml()` prior to DOM insertion.
-- **Privacy & Storage**: Stores only non-sensitive exercise preferences in `localStorage` under versioned, namespaced keys (`jdfit.preferences.v1`). Users can purge all local data anytime via the **Reset Saved App Data** button.
+- **Privacy & Storage**: Stores only non-sensitive exercise preferences in `localStorage` under versioned, namespaced keys (`knewbie.preferences.v1`). Users can purge all local data anytime via the **Reset Saved App Data** button.
 
 ---
 
@@ -175,7 +175,7 @@ npm run build
 
 ## 8. Production Deployment Guide
 
-JDFit compiles into an optimized static site (`dist/`) that can be deployed to any static edge network:
+Knewbie compiles into an optimized static site (`dist/`) that can be deployed to any static edge network:
 
 ### 1. Cloudflare Pages
 ```bash
@@ -204,7 +204,7 @@ Publish directory: dist
 
 ## 9. Minimal Backend Recommendation (When Needed)
 
-The current version of JDFit is 100% client-side and requires no backend to function with full capabilities.
+The current version of Knewbie is 100% client-side and requires no backend to function with full capabilities.
 
 A minimal backend (Node.js/Express or serverless edge functions) is recommended **only if**:
 1. **User Authentication & Cloud Synchronization**: If users request syncing custom workout routines and 1RM history across multiple devices (e.g. phone and desktop).

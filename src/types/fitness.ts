@@ -1,5 +1,5 @@
 /**
- * Core fitness and anatomical data types for AtlasFit
+ * Core fitness and anatomical data types for Knewbie
  */
 
 export type MuscleId =

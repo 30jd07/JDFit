@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { getExerciseMovementPattern, MOVEMENT_PATTERNS } from '../js/exerciseVisualizer.js';
+import {
+  getExerciseMovementPattern,
+  MOVEMENT_PATTERNS,
+  renderExercisePhaseSvg
+} from '../js/exerciseVisualizer.js';
+import { EXERCISE_ANIMATION_SPECS, parseTempoTiming } from '../js/exerciseAnimations.js';
 import { EXERCISES } from '../js/exerciseData.js';
 
 describe('Exercise Biomechanical Visualizer & Movement Patterns', () => {
@@ -89,5 +94,57 @@ describe('Exercise Biomechanical Visualizer & Movement Patterns', () => {
 
     const fallbackNull = getExerciseMovementPattern(null);
     expect(fallbackNull.pattern).toBe('push');
+  });
+
+  it('Acceptance Test 6: every exercise has a unique animation spec, unique cues, distinct phases, and tempo-matched timing', () => {
+    const breakdowns = new Set();
+    const breathings = new Set();
+    const poseSignatures = new Set();
+
+    EXERCISES.forEach(ex => {
+      expect(EXERCISE_ANIMATION_SPECS[ex.id]).toBeDefined();
+      expect(ex.biomechanicalBreakdown).toBeTruthy();
+      expect(ex.breathingCue).toBeTruthy();
+
+      breakdowns.add(ex.biomechanicalBreakdown);
+      breathings.add(ex.breathingCue);
+
+      const spec = EXERCISE_ANIMATION_SPECS[ex.id];
+      poseSignatures.add(
+        JSON.stringify({
+          prop: spec.prop,
+          setup: spec.setup,
+          stretch: spec.stretch,
+          lockout: spec.lockout
+        })
+      );
+    });
+
+    expect(breakdowns.size).toBe(EXERCISES.length);
+    expect(breathings.size).toBe(EXERCISES.length);
+    expect(poseSignatures.size).toBe(EXERCISES.length);
+
+    // Distinct SVG output between requested exercise pairs
+    expect(renderExercisePhaseSvg('pushup-classic', 'stretch')).not.toBe(
+      renderExercisePhaseSvg('wide-pushups', 'stretch')
+    );
+    expect(renderExercisePhaseSvg('air-squats', 'stretch')).not.toBe(
+      renderExercisePhaseSvg('dumbbell-walking-lunges', 'stretch')
+    );
+    expect(renderExercisePhaseSvg('barbell-bicep-curl', 'stretch')).not.toBe(
+      renderExercisePhaseSvg('dumbbell-bicep-curl', 'stretch')
+    );
+
+    // Setup, Stretch, and Lockout produce distinct frames
+    const setupSvg = renderExercisePhaseSvg('barbell-back-squat', 'setup');
+    const stretchSvg = renderExercisePhaseSvg('barbell-back-squat', 'stretch');
+    const lockoutSvg = renderExercisePhaseSvg('barbell-back-squat', 'lockout');
+    expect(setupSvg).not.toBe(stretchSvg);
+    expect(stretchSvg).not.toBe(lockoutSvg);
+
+    // Tempo 3-1-1 is visibly slower than 1-0-1
+    const slowTempo = parseTempoTiming('3-1-1', 'strength');
+    const fastTempo = parseTempoTiming('1-0-1', 'fat_loss');
+    expect(slowTempo.totalMs).toBeGreaterThan(fastTempo.totalMs * 1.5);
   });
 });

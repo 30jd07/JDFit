@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0b0f14"/>
+  <!-- Left dumbbell plates & handle -->
+  <rect x="6" y="24" width="4" height="16" rx="1.5" fill="#a3e635"/>
+  <rect x="11" y="19" width="5" height="26" rx="2" fill="#a3e635"/>
+  <rect x="16" y="29" width="6" height="6" fill="#a3e635"/>
+  <!-- Right dumbbell plates & handle -->
+  <rect x="42" y="29" width="6" height="6" fill="#a3e635"/>
+  <rect x="48" y="19" width="5" height="26" rx="2" fill="#a3e635"/>
+  <rect x="54" y="24" width="4" height="16" rx="1.5" fill="#a3e635"/>
+  <!-- Central Lightbulb outline -->
+  <path d="M32 13C24.82 13 19 18.82 19 26C19 30.2 21.1 33.9 23.6 36.6C24.9 38 25.6 39.7 25.8 41.5H38.2C38.4 39.7 39.1 38 40.4 36.6C42.9 33.9 45 30.2 45 26C45 18.82 39.18 13 32 13Z" stroke="#a3e635" stroke-width="3.2" stroke-linejoin="round" fill="#141c24"/>
+  <!-- Lightbulb filament -->
+  <path d="M29 41V31C29 28.5 26.5 27.5 26.5 25.5C26.5 24.1 27.6 23.2 28.9 23.5C30.4 23.9 31.3 25.6 32 25.6C32.7 25.6 33.6 23.9 35.1 23.5C36.4 23.2 37.5 24.1 37.5 25.5C37.5 27.5 35 28.5 35 31V41" stroke="#bef264" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Lightbulb screw base -->
+  <rect x="26.5" y="44.5" width="11" height="3" rx="1.5" fill="#a3e635"/>
+  <rect x="28" y="49" width="8" height="3" rx="1.5" fill="#a3e635"/>
+  <path d="M29.5 53.5H34.5C34.5 55.1 33.4 56 32 56C30.6 56 29.5 55.1 29.5 53.5Z" fill="#a3e635"/>
+</svg>

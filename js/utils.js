@@ -1,5 +1,5 @@
 /**
- * JDFit Utility & Helper Functions
+ * Knewbie Utility & Helper Functions
  * Pure sanitization, audio synthesis, time formatting, and validation.
  */
 
@@ -53,10 +53,10 @@ export function validateWorkoutConfig(config) {
   }
 
   // 2. Mode check
-  if (!['strength', 'endurance', 'both', 'cardio'].includes(trainingMode)) {
+  if (!['strength', 'muscle_gain', 'endurance', 'fat_loss', 'both', 'cardio'].includes(trainingMode)) {
     return {
       isValid: false,
-      error: 'Invalid training mode. Select Strength, Endurance, Hybrid (Both), or Cardio.'
+      error: 'Invalid training mode. Select Strength, Muscle Gain, Endurance, Fat Loss, Hybrid (Both), or Cardio.'
     };
   }
 
@@ -195,14 +195,14 @@ export function setupGlobalErrorHandling(onErrorNotice) {
   if (typeof window === 'undefined') return;
 
   window.addEventListener('error', event => {
-    console.error('[JDFit Global Exception Caught]:', event.error || event.message);
+    console.error('[Knewbie Global Exception Caught]:', event.error || event.message);
     if (typeof onErrorNotice === 'function') {
-      onErrorNotice('An unexpected error occurred. JDFit has recovered gracefully.');
+      onErrorNotice('An unexpected error occurred. Knewbie has recovered gracefully.');
     }
   });
 
   window.addEventListener('unhandledrejection', event => {
-    console.error('[JDFit Unhandled Promise Rejection Caught]:', event.reason);
+    console.error('[Knewbie Unhandled Promise Rejection Caught]:', event.reason);
     if (typeof onErrorNotice === 'function') {
       onErrorNotice('A network or background task could not complete.');
     }

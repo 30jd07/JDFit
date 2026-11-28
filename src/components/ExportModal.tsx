@@ -46,7 +46,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, routi
       md += `   - Key Cue: "${ex.coachingCues[0]}"\n\n`;
     });
 
-    md += `---\nGenerated with JDFit by Jaydeep`;
+    md += `---\nGenerated with Knewbie – A newbie who knows.`;
     return md;
   };
 
@@ -61,29 +61,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, routi
   };
 
   const handleDownloadStandaloneHtml = async () => {
-    try {
-      const res = await fetch('/jdfit.html');
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'jdfit.html';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        return;
-      }
-    } catch {
-      // Fallback to generator
-    }
     const html = generateStandaloneHtml(routine);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'jdfit.html';
+    a.download = 'knewbie.html';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -232,29 +215,29 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, routi
           </div>
         )}
 
-        {/* Tab 2: Standalone jdfit.html Guide */}
+        {/* Tab 2: Standalone knewbie.html Guide */}
         {activeTab === 'setup' && (
           <div className="overflow-y-auto p-6 space-y-5 text-xs text-slate-300 leading-relaxed">
             
             {/* Direct Browser Execution */}
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
               <div className="flex items-center gap-2 font-bold text-white">
-                <Terminal className="w-4 h-4 text-cyan-400" />
+                <Terminal className="w-4 h-4 text-lime-400" />
                 <span>1. Immediate Double-Click Run (Zero Setup)</span>
               </div>
               <p className="text-slate-400 text-[11px]">
-                Click <strong>Standalone HTML</strong> above or the <strong>Download jdfit.html</strong> button in the top navigation bar to download <code>jdfit.html</code>. Once downloaded, double-click the file to open it in Chrome, Safari, Edge, or Firefox. It runs 100% offline with zero dependencies or node modules required!
+                Click <strong>Standalone HTML</strong> above to download <code>knewbie.html</code>. Once downloaded, double-click the file to open it in Chrome, Safari, Edge, or Firefox. It runs 100% offline with zero dependencies or node modules required!
               </p>
             </div>
 
             {/* Free Web Hosting */}
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
               <div className="flex items-center gap-2 font-bold text-white">
-                <Globe className="w-4 h-4 text-cyan-400" />
+                <Globe className="w-4 h-4 text-lime-400" />
                 <span>2. Host Anywhere (Static Drop-in)</span>
               </div>
               <p className="text-slate-400 text-[11px]">
-                Because <code>jdfit.html</code> has all scripts, styles, SVG animations, and exercise data bundled inside one single file, you can rename it to <code>index.html</code> and drop it into any web host (Vercel, Netlify, Cloudflare Pages, Firebase Hosting, or your personal website server) for instant publication.
+                Because <code>knewbie.html</code> has all scripts, styles, SVG animations, and exercise data bundled inside one single file, you can rename it to <code>index.html</code> and drop it into any web host (Vercel, Netlify, Cloudflare Pages, Firebase Hosting, or your personal website server) for instant publication.
               </p>
             </div>
 

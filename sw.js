@@ -1,77 +1,103 @@
 /**
- * JDFit Service Worker
- * Network-first strategy to ensure code updates are always immediately visible,
- * with cache fallback for offline PWA operation.
+ * Knewbie Service Worker
+ * Provides robust offline asset caching and network fallback
+ * without interfering with development live reloads or external fonts.
  */
 
-const CACHE_NAME = 'jdfit-cache-v3';
-
+const CACHE_NAME = 'knewbie-cache-v1';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
-  '/jdfit.html',
+  '/favicon.svg',
+  '/knewbie-icon.png',
+  '/manifest.json',
   '/css/styles.css',
   '/js/main.js',
+  '/js/exerciseData.js',
+  '/js/exerciseAnimations.js',
   '/js/exerciseVisualizer.js',
   '/js/workoutEngine.js',
-  '/js/exerciseData.js',
   '/js/oneRmCalculator.js',
-  '/js/player.js',
   '/js/storage.js',
+  '/js/player.js',
   '/js/utils.js'
 ];
 
 self.addEventListener('install', event => {
-  self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => {
-      return cache.addAll(ASSETS_TO_CACHE).catch(err => {
-        console.warn('[JDFit SW] Pre-cache warning:', err);
-      });
-    })
+    caches
+      .open(CACHE_NAME)
+      .then(cache => cache.addAll(ASSETS_TO_CACHE))
+      .catch(err => {
+        console.warn('[Knewbie SW] Pre-cache warning:', err);
+      })
   );
+  self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches
-      .keys()
-      .then(keys =>
-        Promise.all(
-          keys.map(key => {
-            if (key !== CACHE_NAME) {
-              console.log('[JDFit SW] Removing stale cache:', key);
-              return caches.delete(key);
-            }
-          })
-        )
-      )
-      .then(() => self.clients.claim())
+    caches.keys().then(keys => {
+      return Promise.all(
+        keys.map(key => {
+          if (key !== CACHE_NAME) {
+            console.log('[Knewbie SW] Removing stale cache:', key);
+            return caches.delete(key);
+          }
+          return null;
+        })
+      );
+    })
   );
+  self.clients.claim();
 });
 
-// Network-first strategy: always fetch fresh from network, fall back to cache when offline
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
+  const { request } = event;
+  const url = new URL(request.url);
+
+  // Only handle same-origin GET requests
+  if (request.method !== 'GET' || url.origin !== location.origin) {
+    return;
+  }
+
+  // Network-first strategy for HTML documents, Cache-first with background refresh for assets
+  if (request.headers.get('accept')?.includes('text/html')) {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, clone));
+          return response;
+        })
+        .catch(() => {
+          return caches.match('/index.html');
+        })
+    );
+    return;
+  }
 
   event.respondWith(
-    fetch(event.request)
-      .then(networkResponse => {
-        if (networkResponse && networkResponse.status === 200) {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then(cache => {
-            cache.put(event.request, clone).catch(() => {});
-          });
+    caches.match(request).then(cached => {
+      if (cached) {
+        // Stale-while-revalidate update in background
+        fetch(request)
+          .then(networkResp => {
+            if (networkResp && networkResp.status === 200) {
+              caches.open(CACHE_NAME).then(cache => cache.put(request, networkResp));
+            }
+          })
+          .catch(() => {});
+        return cached;
+      }
+
+      return fetch(request).then(networkResp => {
+        if (networkResp && networkResp.status === 200) {
+          const clone = networkResp.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, clone));
         }
-        return networkResponse;
-      })
-      .catch(() => {
-        return caches.match(event.request).then(cached => {
-          if (cached) return cached;
-          if (event.request.headers.get('accept')?.includes('text/html')) {
-            return caches.match('/index.html') || caches.match('/jdfit.html');
-          }
-        });
-      })
+        return networkResp;
+      });
+    })
   );
 });

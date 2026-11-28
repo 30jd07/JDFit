@@ -16,7 +16,7 @@ export function generateStandaloneHtml(currentRoutine?: WorkoutRoutine): string 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>JDFit by Jaydeep — Interactive Muscle Map & Workout Generator</title>
+  <title>Knewbie – Interactive Muscle Map & Workout Generator</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons CDN -->
@@ -50,10 +50,10 @@ export function generateStandaloneHtml(currentRoutine?: WorkoutRoutine): string 
   <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-40">
     <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-500 to-emerald-400 flex items-center justify-center font-black text-slate-950 text-xs tracking-tighter">JD</div>
+        <div class="w-8 h-8 rounded-xl bg-lime-400 flex items-center justify-center font-black text-zinc-950 text-xs tracking-tighter">K</div>
         <div class="flex items-center gap-1.5">
-          <span className="text-lg font-bold font-display text-white">JDFit</span>
-          <span class="text-[10px] font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-800/60 px-1.5 py-0.5 rounded-md">by Jaydeep</span>
+          <span className="text-lg font-bold font-display text-white">Knewbie</span>
+          <span class="text-[10px] font-mono font-bold bg-lime-950/80 text-lime-300 border border-lime-400/40 px-1.5 py-0.5 rounded-md">A newbie who knows.</span>
         </div>
       </div>
       <div class="flex items-center gap-3">
@@ -119,8 +119,8 @@ export function generateStandaloneHtml(currentRoutine?: WorkoutRoutine): string 
 
   </main>
 
-  <footer class="border-t border-slate-900 py-6 text-center text-xs text-slate-500">
-    © 2026 JDFit · Engineered by Jaydeep · Standalone Edition
+  <footer class="border-t border-zinc-900 py-6 text-center text-xs text-zinc-500">
+    © 2026 Knewbie · A newbie who knows. · Standalone Edition
   </footer>
 
   <script>

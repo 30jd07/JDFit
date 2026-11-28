@@ -1,6 +1,6 @@
 /**
- * JDFit Main Application Controller
- * Orchestrates UI views, interactive SVG body map, user events, validation, and storage.
+ * Knewbie Main Application Controller
+ * Orchestrates UI views, Knewbie Map SVG selector, user events, validation, and storage.
  */
 
 import { MUSCLES, EQUIPMENT_OPTIONS, EXERCISES } from './exerciseData.js';
@@ -12,12 +12,14 @@ import { setupGlobalErrorHandling, escapeHtml } from './utils.js';
 import { mountExerciseVisualizer, getExerciseMovementPattern } from './exerciseVisualizer.js';
 
 // Application State
+const ALL_EQUIPMENT = ['Bodyweight', 'Pull-Up Bar', 'Dumbbell', 'Barbell', 'Cable', 'Machine'];
+
 let appState = {
   durationMinutes: 45,
   trainingMode: 'strength',
   difficulty: 'Intermediate',
   selectedMuscles: [],
-  selectedEquipment: ['Bodyweight', 'Dumbbell', 'Barbell', 'Cable', 'Machine'],
+  selectedEquipment: [...ALL_EQUIPMENT],
   viewSide: 'front', // 'front' | 'back'
   currentRoutine: null,
   activePage: 'config' // 'config' | 'results'
@@ -42,7 +44,10 @@ document.addEventListener('DOMContentLoaded', () => {
     trainingMode: savedPrefs.trainingMode || 'strength',
     difficulty: savedPrefs.difficulty || 'Intermediate',
     selectedMuscles: Array.isArray(savedPrefs.selectedMuscles) ? savedPrefs.selectedMuscles : [],
-    selectedEquipment: Array.isArray(savedPrefs.selectedEquipment) ? savedPrefs.selectedEquipment : ['Bodyweight']
+    selectedEquipment:
+      Array.isArray(savedPrefs.selectedEquipment) && savedPrefs.selectedEquipment.length > 0
+        ? savedPrefs.selectedEquipment
+        : [...ALL_EQUIPMENT]
   };
 
   // 3. Initialize workout player
@@ -69,7 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // 6. Register Service Worker for offline PWA capabilities
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('/sw.js').catch(err => {
-      console.warn('[JDFit] Service worker registration skipped:', err);
+      console.warn('[Knewbie] Service worker registration skipped:', err);
     });
   }
 });
@@ -90,8 +95,16 @@ function bindEvents() {
   });
 
   // Training Mode Buttons
-  ['strength', 'endurance', 'both', 'cardio'].forEach(mode => {
-    document.getElementById(`btnMode${capitalize(mode)}`)?.addEventListener('click', () => {
+  const modeButtonIds = {
+    strength: 'btnModeStrength',
+    muscle_gain: 'btnModeMuscleGain',
+    endurance: 'btnModeEndurance',
+    fat_loss: 'btnModeFatLoss',
+    both: 'btnModeBoth',
+    cardio: 'btnModeCardio'
+  };
+  Object.entries(modeButtonIds).forEach(([mode, btnId]) => {
+    document.getElementById(btnId)?.addEventListener('click', () => {
       setMode(mode);
     });
   });
@@ -115,8 +128,9 @@ function bindEvents() {
   document.getElementById('btnHomePreset')?.addEventListener('click', setHomeOnlyPreset);
   document.getElementById('btnGymPreset')?.addEventListener('click', setFullGymPreset);
 
-  // Main Generator Action
+  // Main Generator & Regenerate Actions
   document.getElementById('btnGenerateWorkout')?.addEventListener('click', handleGenerateWorkout);
+  document.getElementById('btnRegenerateWorkout')?.addEventListener('click', handleRegenerateWorkout);
 
   // Live Workout Player Triggers
   document.getElementById('btnOpenPlayer')?.addEventListener('click', () => {
@@ -133,8 +147,10 @@ function bindEvents() {
   document.getElementById('calcWeight')?.addEventListener('input', run1RMCalculation);
   document.getElementById('calcReps')?.addEventListener('input', run1RMCalculation);
 
-  // Reset App Data
-  document.getElementById('btnResetAppData')?.addEventListener('click', handleResetAppData);
+  // Reset App Data (Inline Confirm)
+  document.getElementById('btnResetAppData')?.addEventListener('click', showResetConfirm);
+  document.getElementById('btnConfirmResetData')?.addEventListener('click', confirmResetAppData);
+  document.getElementById('btnCancelResetData')?.addEventListener('click', cancelResetAppData);
 }
 
 // ==========================================
@@ -155,8 +171,8 @@ function renderDurationUI() {
     if (!btn) return;
     const isSelected = appState.durationMinutes === mins;
     btn.className = isSelected
-      ? 'dur-btn py-3.5 px-3 rounded-2xl text-center border transition-all bg-cyan-500 text-slate-950 border-cyan-400 shadow-lg shadow-cyan-500/20'
-      : 'dur-btn py-3.5 px-3 rounded-2xl text-center border transition-all bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700';
+      ? 'dur-btn py-3.5 px-3 rounded-2xl text-center border transition-all bg-lime-400 text-zinc-950 border-lime-300 shadow-lg shadow-lime-400/20'
+      : 'dur-btn py-3.5 px-3 rounded-2xl text-center border transition-all bg-[#090a0d] border-zinc-800 text-zinc-300 hover:border-zinc-700';
     btn.setAttribute('aria-pressed', isSelected.toString());
   });
 }
@@ -170,10 +186,17 @@ function setMode(mode) {
 function renderModeUI() {
   const descEl = document.getElementById('modeDesc');
   const descriptions = {
-    strength: '🎯 <strong>Strength Mode:</strong> Prescribes target <strong>reps</strong> (3–6 reps for resistance, strict high-tension reps for bodyweight) with full neuromuscular recovery.',
-    endurance: '⚡ <strong>Endurance Mode:</strong> High metabolic pacing. Bodyweight exercises use <strong>timed minutes</strong> (e.g. 1 min continuous) with short rest.',
-    both: '🔥 <strong>Hybrid Mode:</strong> The first half focuses on heavy strength reps, transitioning into timed continuous endurance intervals.',
-    cardio: '🫀 <strong>Cardio Mode:</strong> Zero-equipment rapid interval circuit (jumping jacks, squats, burpees, mountain climbers) designed for maximum calorie burn anywhere.'
+    strength:
+      '🎯 <strong>Strength Mode:</strong> Prioritizes heavy compound lifts with <strong>3–6 reps</strong>, <strong>3–5 sets</strong>, and full <strong>120–180s</strong> recovery.',
+    muscle_gain:
+      '💪 <strong>Muscle Gain (Hypertrophy):</strong> Combines compound lifts and targeted isolations for <strong>8–12 reps</strong>, <strong>3–4 sets</strong>, and <strong>60–90s</strong> rest.',
+    endurance:
+      '⚡ <strong>Endurance Mode:</strong> Continuous muscular stamina using <strong>1-min timed sets</strong> across all exercises with brisk <strong>30–45s</strong> rests.',
+    fat_loss:
+      '🔥 <strong>Fat Loss Conditioning:</strong> High-density full-body & conditioning circuits (<strong>40s work / 15–25s rest</strong>) built for peak calorie burn.',
+    both: '⚖️ <strong>Both (Hybrid):</strong> Two distinct blocks — <strong>Block 1: Heavy Strength</strong> followed by <strong>Block 2: Timed Conditioning</strong>.',
+    cardio:
+      '🫀 <strong>Cardio Mode:</strong> Zero-equipment bodyweight HIIT interval circuit (<strong>1 min work / 25s rest</strong>) engineered for cardiovascular output.'
   };
 
   if (descEl) descEl.innerHTML = descriptions[appState.trainingMode] || '';
@@ -183,13 +206,22 @@ function renderModeUI() {
     equipSection.style.display = appState.trainingMode === 'cardio' ? 'none' : 'block';
   }
 
-  ['strength', 'endurance', 'both', 'cardio'].forEach(m => {
-    const btn = document.getElementById(`btnMode${capitalize(m)}`);
+  const modeButtonIds = {
+    strength: 'btnModeStrength',
+    muscle_gain: 'btnModeMuscleGain',
+    endurance: 'btnModeEndurance',
+    fat_loss: 'btnModeFatLoss',
+    both: 'btnModeBoth',
+    cardio: 'btnModeCardio'
+  };
+
+  Object.entries(modeButtonIds).forEach(([m, btnId]) => {
+    const btn = document.getElementById(btnId);
     if (!btn) return;
     const isSelected = appState.trainingMode === m;
     btn.className = isSelected
-      ? 'mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
-      : 'mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-slate-400 hover:text-white';
+      ? 'mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center bg-lime-400 text-zinc-950 shadow-md shadow-lime-400/20'
+      : 'mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white';
     btn.setAttribute('aria-pressed', isSelected.toString());
   });
 }
@@ -206,8 +238,8 @@ function renderDifficultyUI() {
     if (!btn) return;
     const isSelected = appState.difficulty === lvl;
     btn.className = isSelected
-      ? 'diff-btn py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-cyan-950/80 border-cyan-500 text-cyan-200 shadow-sm'
-      : 'diff-btn py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white';
+      ? 'diff-btn py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-lime-950/70 border-lime-400 text-lime-300 shadow-sm'
+      : 'diff-btn py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-[#090a0d] border-zinc-800 text-zinc-400 hover:text-white';
     btn.setAttribute('aria-pressed', isSelected.toString());
   });
 }
@@ -219,13 +251,13 @@ function setViewSide(side) {
 
   if (btnFront) {
     btnFront.className = side === 'front'
-      ? 'px-3 py-1 font-semibold rounded bg-cyan-500 text-slate-950'
-      : 'px-3 py-1 font-semibold text-slate-400 hover:text-white';
+      ? 'px-3 py-1 font-semibold rounded bg-lime-400 text-zinc-950'
+      : 'px-3 py-1 font-semibold text-zinc-400 hover:text-white';
   }
   if (btnBack) {
     btnBack.className = side === 'back'
-      ? 'px-3 py-1 font-semibold rounded bg-cyan-500 text-slate-950'
-      : 'px-3 py-1 font-semibold text-slate-400 hover:text-white';
+      ? 'px-3 py-1 font-semibold rounded bg-lime-400 text-zinc-950'
+      : 'px-3 py-1 font-semibold text-zinc-400 hover:text-white';
   }
 
   renderBodySvg();
@@ -281,13 +313,13 @@ function renderMuscleButtons() {
     btn.onclick = () => toggleMuscle(m.id);
     btn.className = `flex items-center gap-2.5 p-2.5 rounded-xl text-left border text-xs transition-all ${
       isSel
-        ? 'bg-cyan-950/90 border-cyan-500 text-cyan-200 font-bold ring-1 ring-cyan-500/50'
-        : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
+        ? 'bg-lime-950/75 border-lime-400 text-lime-200 font-bold ring-1 ring-lime-400/40'
+        : 'bg-[#090a0d] border-zinc-800 hover:border-zinc-700 text-zinc-300'
     }`;
 
     btn.innerHTML = `
       <div class="w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
-        isSel ? 'bg-cyan-500 border-cyan-500 text-slate-950' : 'border-slate-700'
+        isSel ? 'bg-lime-400 border-lime-400 text-zinc-950' : 'border-zinc-700'
       }">
         ${isSel ? '✓' : ''}
       </div>
@@ -323,9 +355,9 @@ function hideMuscleHoverBadge() {
 
 function getMuscleAttrs(muscleId, isSelected) {
   if (isSelected) {
-    return 'class="muscle-path muscle-selected" fill="#22d3ee" stroke="#ffffff" stroke-width="2.5" filter="url(#neonGlow)" style="fill: #22d3ee !important; stroke: #ffffff !important; stroke-width: 2.5px !important; filter: drop-shadow(0 0 10px #22d3ee) drop-shadow(0 0 20px rgba(34,211,238,0.9)) !important;"';
+    return 'class="muscle-path muscle-selected" fill="#a3e635" stroke="#ffffff" stroke-width="2.5" filter="url(#neonGlow)" style="fill: #a3e635 !important; stroke: #ffffff !important; stroke-width: 2.5px !important; filter: drop-shadow(0 0 10px #a3e635) drop-shadow(0 0 20px rgba(163,230,53,0.9)) !important;"';
   }
-  return 'class="muscle-path" fill="#1e293b" stroke="#334155" stroke-width="1.2" style="fill: #1e293b; stroke: #334155; stroke-width: 1.2px;"';
+  return 'class="muscle-path" fill="#20242c" stroke="#363c48" stroke-width="1.2" style="fill: #20242c; stroke: #363c48; stroke-width: 1.2px;"';
 }
 
 function renderBodySvg() {
@@ -339,7 +371,7 @@ function renderBodySvg() {
     <defs>
       <filter id="neonGlow" x="-50%" y="-50%" width="200%" height="200%">
         <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur"/>
-        <feFlood flood-color="#22d3ee" flood-opacity="0.9" result="glowColor"/>
+        <feFlood flood-color="#a3e635" flood-opacity="0.9" result="glowColor"/>
         <feComposite in="glowColor" in2="blur" operator="in" result="glow"/>
         <feMerge>
           <feMergeNode in="glow"/>
@@ -348,14 +380,14 @@ function renderBodySvg() {
         </feMerge>
       </filter>
       <filter id="hoverGlow" x="-30%" y="-30%" width="160%" height="160%">
-        <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#22d3ee" flood-opacity="0.65"/>
+        <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#a3e635" flood-opacity="0.65"/>
       </filter>
     </defs>
   `;
 
   if (appState.viewSide === 'front') {
     content += `
-      <circle cx="150" cy="44" r="22" class="fill-slate-800/80 stroke-slate-700 pointer-events-none" />
+      <circle cx="150" cy="44" r="22" class="fill-zinc-800/80 stroke-zinc-700 pointer-events-none" />
 
       <!-- Trapezius -->
       <g data-muscle="traps" tabindex="0" role="button" aria-label="Toggle Traps" class="muscle-group ${isSel('traps') ? 'muscle-selected' : ''}">
@@ -416,14 +448,14 @@ function renderBodySvg() {
       </g>
 
       <!-- Feet Base -->
-      <g class="fill-slate-800/80 stroke-slate-700 stroke-1 pointer-events-none">
+      <g class="fill-zinc-800/80 stroke-zinc-700 stroke-1 pointer-events-none">
         <path d="M120 472 L116 498 L136 498 L136 472 Z" />
         <path d="M180 472 L184 498 L164 498 L164 472 Z" />
       </g>
     `;
   } else {
     content += `
-      <circle cx="150" cy="44" r="22" class="fill-slate-800/80 stroke-slate-700 pointer-events-none" />
+      <circle cx="150" cy="44" r="22" class="fill-zinc-800/80 stroke-zinc-700 pointer-events-none" />
 
       <!-- Traps -->
       <g data-muscle="traps" tabindex="0" role="button" aria-label="Toggle Trapezius" class="muscle-group ${isSel('traps') ? 'muscle-selected' : ''}">
@@ -485,7 +517,7 @@ function renderBodySvg() {
       </g>
 
       <!-- Feet Base -->
-      <g class="fill-slate-800/80 stroke-slate-700 stroke-1 pointer-events-none">
+      <g class="fill-zinc-800/80 stroke-zinc-700 stroke-1 pointer-events-none">
         <path d="M120 472 L116 498 L136 498 L136 472 Z" />
         <path d="M180 472 L184 498 L164 498 L164 472 Z" />
       </g>
@@ -528,19 +560,19 @@ function renderEquipmentUI() {
     btn.onclick = () => toggleEquipment(opt.key);
     btn.className = `flex items-start gap-3 p-3 rounded-xl border text-xs text-left transition-all ${
       isChecked
-        ? 'bg-cyan-950/70 border-cyan-500 text-cyan-200'
-        : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
+        ? 'bg-lime-950/60 border-lime-400 text-lime-200'
+        : 'bg-[#090a0d] border-zinc-800 text-zinc-400 hover:text-zinc-200'
     }`;
 
     btn.innerHTML = `
       <div class="w-4 h-4 rounded flex items-center justify-center border shrink-0 mt-0.5 ${
-        isChecked ? 'bg-cyan-500 border-cyan-500 text-slate-950' : 'border-slate-700'
+        isChecked ? 'bg-lime-400 border-lime-400 text-zinc-950' : 'border-zinc-700'
       }">
         ${isChecked ? '✓' : ''}
       </div>
       <div>
-        <span class="block font-bold ${isChecked ? 'text-white' : 'text-slate-300'}">${escapeHtml(opt.label)}</span>
-        <span class="text-[11px] text-slate-400 block mt-0.5 leading-tight">${escapeHtml(opt.sub)}</span>
+        <span class="block font-bold ${isChecked ? 'text-white' : 'text-zinc-300'}">${escapeHtml(opt.label)}</span>
+        <span class="text-[11px] text-zinc-400 block mt-0.5 leading-tight">${escapeHtml(opt.sub)}</span>
       </div>
     `;
     grid.appendChild(btn);
@@ -557,8 +589,8 @@ function renderEquipmentUI() {
   const btnHome = document.getElementById('btnHomePreset');
   if (btnHome) {
     btnHome.className = isHomeOnly
-      ? 'text-xs font-semibold px-2.5 py-1 rounded-lg border border-emerald-400 bg-emerald-500 text-slate-950 font-bold'
-      : 'text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 text-emerald-400 hover:bg-slate-800';
+      ? 'text-xs font-semibold px-2.5 py-1 rounded-lg border border-lime-300 bg-lime-400 text-zinc-950 font-bold'
+      : 'text-xs font-semibold px-2.5 py-1 rounded-lg border border-zinc-700 bg-zinc-800/80 text-lime-400 hover:bg-zinc-800';
   }
 }
 
@@ -610,7 +642,18 @@ function persistPreferences() {
 // ==========================================
 // WORKOUT GENERATION & RESULTS VIEW
 // ==========================================
-function handleGenerateWorkout() {
+function getRecentHistoryCounts() {
+  const history = storageManager.getWorkoutHistory();
+  const counts = {};
+  history.forEach(entry => {
+    (entry.exerciseIds || []).forEach(id => {
+      counts[id] = (counts[id] || 0) + 1;
+    });
+  });
+  return counts;
+}
+
+function generateAndDisplayRoutine(previousExerciseIds = []) {
   clearError();
 
   try {
@@ -619,17 +662,30 @@ function handleGenerateWorkout() {
       selectedMuscles: appState.selectedMuscles,
       selectedEquipment: appState.selectedEquipment,
       difficulty: appState.difficulty,
-      trainingMode: appState.trainingMode
+      trainingMode: appState.trainingMode,
+      previousExerciseIds,
+      recentHistoryCounts: getRecentHistoryCounts()
     });
 
     appState.currentRoutine = routine;
     storageManager.saveActiveRoutine(routine);
+    storageManager.recordWorkoutHistory(routine.exercises.map(i => i.exercise.id));
 
     renderResults();
     switchPage('results');
   } catch (err) {
     showError(err.message || 'Unable to generate workout with current criteria.');
   }
+}
+
+function handleGenerateWorkout() {
+  const prevIds = appState.currentRoutine?.exercises?.map(i => i.exercise.id) || [];
+  generateAndDisplayRoutine(prevIds);
+}
+
+function handleRegenerateWorkout() {
+  const prevIds = appState.currentRoutine?.exercises?.map(i => i.exercise.id) || [];
+  generateAndDisplayRoutine(prevIds);
 }
 
 function renderResults() {
@@ -641,16 +697,18 @@ function renderResults() {
   const subEl = document.getElementById('resultsSub');
   const countEl = document.getElementById('resultsCountHeader');
 
+  const modeLabel = routine.modeDisplay || routine.trainingMode;
+
   if (titleEl) titleEl.textContent = routine.title;
   if (badgeEl) {
-    badgeEl.textContent = `${routine.durationMinutes} MINS · ${routine.difficulty.toUpperCase()} · ${routine.trainingMode.toUpperCase()}`;
+    badgeEl.textContent = `${routine.durationMinutes} MINS · ${routine.difficulty.toUpperCase()} · ${modeLabel.toUpperCase()}`;
   }
   if (subEl) {
-    subEl.textContent = `${routine.exercises.length} Exercises · ${routine.durationMinutes} Mins · ${
-      appState.selectedEquipment.length === 1 && appState.selectedEquipment[0] === 'Bodyweight'
-        ? '100% Home Zero-Equipment'
-        : appState.selectedEquipment.join(', ')
-    }`;
+    // Cardio subtitle strictly omits equipment; other modes surface level + mode + duration cleanly
+    subEl.textContent =
+      routine.trainingMode === 'cardio'
+        ? `${routine.difficulty} · HIIT Cardio Circuit · ${routine.exercises.length} Exercises · ${routine.durationMinutes} Mins`
+        : `${routine.difficulty} · ${modeLabel} · ${routine.exercises.length} Exercises · ${routine.durationMinutes} Mins`;
   }
   if (countEl) {
     countEl.textContent = `Planned Exercise Order (${routine.exercises.length} Exercises)`;
@@ -660,48 +718,68 @@ function renderResults() {
   if (!container) return;
   container.innerHTML = '';
 
+  let lastBlockRendered = null;
+
   routine.exercises.forEach((item, idx) => {
     const ex = item.exercise;
     const patternInfo = getExerciseMovementPattern(ex);
+
+    if (routine.trainingMode === 'both' && item.blockLabel && item.blockLabel !== lastBlockRendered) {
+      lastBlockRendered = item.blockLabel;
+      const blockHeader = document.createElement('div');
+      blockHeader.className = 'flex items-center gap-2 pt-2 pb-1 px-1';
+      blockHeader.innerHTML = `
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold uppercase tracking-wider ${
+          item.block === 'strength'
+            ? 'bg-lime-950/80 border border-lime-400/40 text-lime-300'
+            : 'bg-amber-950/80 border border-amber-500/40 text-amber-300'
+        }">
+          ${escapeHtml(item.blockLabel)}
+        </span>
+        <span class="h-px flex-1 bg-zinc-800"></span>
+      `;
+      container.appendChild(blockHeader);
+    }
+
     const card = document.createElement('article');
-    card.className = 'p-5 rounded-3xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-lg';
+    card.className = 'p-5 rounded-3xl bg-[#12151b] border border-zinc-800 space-y-4 shadow-lg';
 
     card.innerHTML = `
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex items-start gap-3">
-          <span class="w-7 h-7 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center font-mono font-bold text-cyan-300 text-xs shrink-0 mt-0.5">
+          <span class="w-7 h-7 rounded-xl bg-zinc-800 border border-zinc-700 flex items-center justify-center font-mono font-bold text-lime-300 text-xs shrink-0 mt-0.5">
             ${idx + 1}
           </span>
           <div>
-            <div class="flex items-center gap-2 text-[11px] font-mono text-cyan-400 flex-wrap">
-              <span class="font-bold text-cyan-300">✦ ${escapeHtml(patternInfo.label)}</span>·
-              <span>${escapeHtml(ex.equipment)}</span>·
+            <div class="flex items-center gap-2 text-[11px] font-mono text-lime-400 flex-wrap">
+              <span class="font-bold text-lime-300">✦ ${escapeHtml(patternInfo.subType || patternInfo.label)}</span>·
               <span>${escapeHtml(ex.difficulty)}</span>·
-              <span class="${item.isTimed ? 'text-emerald-400 font-bold' : 'text-cyan-300 font-bold'}">
-                ${item.isTimed ? 'Timed Minutes' : 'Rep Protocol'}
-              </span>
+              <span class="${item.isTimed ? 'text-lime-400 font-bold' : 'text-lime-300 font-bold'}">
+                ${item.isTimed ? 'Timed Interval' : 'Rep Protocol'}
+              </span>·
+              <span class="text-[10px] text-zinc-500">${escapeHtml(ex.equipment)}</span>
             </div>
             <h3 class="text-base font-bold text-white">${escapeHtml(ex.name)}</h3>
-            <span class="text-xs text-slate-400">
+            <span class="text-xs text-zinc-400">
               Target: ${escapeHtml(ex.primaryMuscles.map(m => MUSCLES[m]?.name || m).join(', '))}
             </span>
           </div>
         </div>
 
         <div class="flex items-center gap-2">
-          <div class="py-2 px-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
-            <span class="text-[10px] uppercase font-mono tracking-wider text-slate-400 block font-semibold">
+          <div class="py-2 px-3.5 rounded-xl bg-[#090a0d] border border-zinc-800 text-center">
+            <span class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block font-semibold">
               ${item.isTimed ? 'Duration' : 'Prescription'}
             </span>
-            <div class="text-sm font-black font-mono text-cyan-300">
+            <div class="text-sm font-black font-mono text-lime-300">
               ${item.customSets} sets × ${escapeHtml(item.customReps)}
             </div>
           </div>
-          <div class="py-2 px-3 rounded-xl bg-slate-950 border border-slate-800 text-center">
-            <span class="text-[10px] uppercase font-mono tracking-wider text-slate-400 block font-semibold">
+          <div class="py-2 px-3 rounded-xl bg-[#090a0d] border border-zinc-800 text-center">
+            <span class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block font-semibold">
               Rest
             </span>
-            <div class="text-sm font-bold font-mono text-slate-300">
+            <div class="text-sm font-bold font-mono text-zinc-300">
               ${item.customRestSeconds}s
             </div>
           </div>
@@ -709,22 +787,22 @@ function renderResults() {
       </div>
 
       <div class="flex items-center justify-between gap-2 flex-wrap">
-        <button type="button" id="btnToggleAnim-${idx}" class="text-[11px] font-mono font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-cyan-300 hover:border-cyan-400/60 hover:bg-slate-900 transition-all" aria-expanded="false">
-          <span>🎬</span> <span id="toggleAnimText-${idx}">Form Animation Demonstration</span>
+        <button type="button" id="btnToggleAnim-${idx}" class="text-[11px] font-mono font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#090a0d] border border-zinc-800 text-lime-300 hover:border-lime-400/60 hover:bg-zinc-900 transition-all" aria-expanded="false">
+          <span>🎬</span> <span id="toggleAnimText-${idx}">Know your form</span>
         </button>
-        <span class="text-[10px] font-mono text-slate-500">${escapeHtml(patternInfo.tempoGuide.split('·')[0])}</span>
+        <span class="text-[10px] font-mono text-zinc-500">${escapeHtml(ex.tempo || '3-1-1')} Tempo · ${escapeHtml(ex.laterality || 'bilateral')}</span>
       </div>
 
       <!-- Expandable Animated Visualizer Mount -->
       <div id="visWrapper-${idx}" class="hidden pt-1"></div>
 
-      <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 leading-relaxed">
-        <strong class="text-cyan-300 block mb-0.5">Form Cue:</strong>
-        ${escapeHtml(ex.coachingCues[0] || 'Focus on controlled eccentric lowering.')}
+      <div class="p-3 rounded-xl bg-[#090a0d]/90 border border-zinc-800 text-xs text-zinc-300 leading-relaxed">
+        <strong class="text-lime-300 block mb-0.5">${routine.difficulty === 'Beginner' ? 'Form Cues:' : 'Form Cue:'}</strong>
+        ${escapeHtml(item.notes || ex.coachingCues[0] || 'Focus on controlled eccentric lowering.')}
       </div>
 
       <div class="space-y-1.5">
-        <span class="text-[10px] uppercase font-mono tracking-wider text-slate-400 block font-semibold">
+        <span class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block font-semibold">
           Log Completed Sets:
         </span>
         <div class="flex flex-wrap gap-2" id="setsWrapper-${idx}"></div>
@@ -745,14 +823,14 @@ function renderResults() {
       if (isHidden) {
         visWrapper.classList.remove('hidden');
         toggleBtn.setAttribute('aria-expanded', 'true');
-        if (toggleText) toggleText.textContent = 'Hide Demonstration';
+        if (toggleText) toggleText.textContent = 'Hide Form Guide';
         if (!visualizerController) {
-          visualizerController = mountExerciseVisualizer(ex, visWrapper);
+          visualizerController = mountExerciseVisualizer(ex, visWrapper, { trainingMode: routine.trainingMode });
         }
       } else {
         visWrapper.classList.add('hidden');
         toggleBtn.setAttribute('aria-expanded', 'false');
-        if (toggleText) toggleText.textContent = 'Form Animation Demonstration';
+        if (toggleText) toggleText.textContent = 'Know your form';
       }
     });
 
@@ -765,12 +843,12 @@ function renderResults() {
         setBtn.setAttribute('aria-pressed', done.toString());
         setBtn.className = `flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-mono font-semibold transition-all ${
           done
-            ? 'bg-emerald-950 border-emerald-500 text-emerald-300'
-            : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+            ? 'bg-lime-950 border-lime-400 text-lime-300'
+            : 'bg-[#090a0d] border-zinc-800 text-zinc-400 hover:border-zinc-700'
         }`;
         setBtn.innerHTML = `
           <div class="w-3.5 h-3.5 rounded flex items-center justify-center border ${
-            done ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-700'
+            done ? 'bg-lime-400 border-lime-400 text-zinc-950' : 'border-zinc-700'
           }">
             ${done ? '✓' : ''}
           </div>
@@ -863,12 +941,12 @@ function run1RMCalculation() {
 
     if (tableContainer) {
       tableContainer.innerHTML = `
-        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-xs">
+        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-800 text-xs">
           ${calc.percentages
             .map(
               p => `
-            <div class="p-2 rounded-xl bg-slate-950 border border-slate-800 text-center">
-              <span class="text-[10px] font-mono text-cyan-400 block font-bold">${p.percent}% (${p.targetReps})</span>
+            <div class="p-2 rounded-xl bg-[#090a0d] border border-zinc-800 text-center">
+              <span class="text-[10px] font-mono text-lime-400 block font-bold">${p.percent}% (${p.targetReps})</span>
               <span class="text-sm font-black font-mono text-white">${p.load} lbs</span>
             </div>
           `
@@ -888,12 +966,53 @@ function run1RMCalculation() {
 // ==========================================
 // APP DATA RESET & ERROR HANDLING
 // ==========================================
-function handleResetAppData() {
-  const confirmed = window.confirm('Reset all saved JDFit preferences and active workouts to factory defaults?');
-  if (confirmed) {
-    storageManager.clearAllData();
-    window.location.reload();
+function showResetConfirm() {
+  const bar = document.getElementById('resetConfirmBar');
+  const btn = document.getElementById('btnResetAppData');
+  const status = document.getElementById('resetStatusMsg');
+  if (status) status.classList.add('hidden');
+  if (bar) {
+    bar.classList.remove('hidden');
+    bar.classList.add('flex');
   }
+  if (btn) btn.classList.add('hidden');
+}
+
+function cancelResetAppData() {
+  const bar = document.getElementById('resetConfirmBar');
+  const btn = document.getElementById('btnResetAppData');
+  if (bar) {
+    bar.classList.add('hidden');
+    bar.classList.remove('flex');
+  }
+  if (btn) btn.classList.remove('hidden');
+}
+
+function confirmResetAppData() {
+  storageManager.clearAllData();
+  appState = {
+    durationMinutes: 45,
+    trainingMode: 'strength',
+    difficulty: 'Intermediate',
+    selectedMuscles: [],
+    selectedEquipment: [...ALL_EQUIPMENT],
+    viewSide: 'front',
+    currentRoutine: null,
+    activePage: 'config'
+  };
+
+  renderConfigUI();
+  setViewSide('front');
+  switchPage('config');
+  cancelResetAppData();
+
+  const status = document.getElementById('resetStatusMsg');
+  if (status) {
+    status.classList.remove('hidden');
+    setTimeout(() => status.classList.add('hidden'), 4000);
+  }
+  const live = document.getElementById('appLiveRegion');
+  if (live) live.textContent = 'Saved Knewbie preferences and workout history reset to factory defaults.';
 }
 
 function showError(message) {

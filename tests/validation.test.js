@@ -2,15 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { validateWorkoutConfig, escapeHtml, formatSeconds } from '../js/utils.js';
 
 describe('Validation & Utility Tests', () => {
-  it('validates a correct workout configuration', () => {
-    const valid = {
-      durationMinutes: 45,
-      trainingMode: 'strength',
-      difficulty: 'Intermediate',
-      selectedEquipment: ['Bodyweight', 'Dumbbell'],
-      selectedMuscles: ['chest', 'triceps']
-    };
-    expect(validateWorkoutConfig(valid).isValid).toBe(true);
+  it('validates a correct workout configuration across all 6 training modes', () => {
+    for (const trainingMode of ['strength', 'muscle_gain', 'endurance', 'fat_loss', 'both', 'cardio']) {
+      const valid = {
+        durationMinutes: 45,
+        trainingMode,
+        difficulty: 'Intermediate',
+        selectedEquipment: ['Bodyweight', 'Dumbbell'],
+        selectedMuscles: ['chest', 'triceps']
+      };
+      expect(validateWorkoutConfig(valid).isValid).toBe(true);
+    }
   });
 
   it('rejects invalid session durations', () => {

@@ -309,12 +309,10 @@ export default function App() {
       <header className="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 z-40">
         <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-500 to-emerald-400 flex items-center justify-center text-slate-950 font-black text-xs tracking-tighter shadow-md shadow-cyan-500/20">
-              JD
-            </div>
+            <img src="/favicon.svg" alt="Knewbie logo" className="w-8 h-8 rounded-xl shadow-md shadow-lime-400/20" />
             <div className="flex items-center gap-1.5">
               <span className="text-lg font-extrabold tracking-tight text-white font-display">
-                JDFit
+                Knewbie
               </span>
             </div>
           </div>
@@ -818,8 +816,8 @@ export default function App() {
       )}
 
       {/* Footer */}
-      <footer className="mt-auto border-t border-slate-900 bg-slate-950 py-6 text-center text-xs text-slate-500">
-        <p>© 2026 JDFit · Engineered by Jaydeep · Interactive Anatomical Workout Engine</p>
+      <footer className="mt-auto border-t border-zinc-900 bg-zinc-950 py-6 text-center text-xs text-zinc-500">
+        <p>© 2026 Knewbie · A newbie who knows.</p>
       </footer>
 
       {/* Exercise Detail Modal */}

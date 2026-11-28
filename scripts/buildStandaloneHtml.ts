@@ -11,8 +11,8 @@ const html = `<!doctype html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JDFit by Jaydeep — Interactive Muscle Map & Workout Generator</title>
-  <meta name="description" content="Personalized interactive front and back anatomical muscle selector and custom workout routine generator by Jaydeep." />
+  <title>Knewbie – Interactive Muscle Map & Workout Generator</title>
+  <meta name="description" content="Interactive front and back anatomical muscle selector to instantly view targeted exercises, form guides, and build customized gym workout routines." />
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts -->
@@ -33,29 +33,29 @@ const html = `<!doctype html>
     }
   </script>
   <style>
-    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #020617; color: #f8fafc; }
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #090a0d; color: #f4f4f5; }
     h1, h2, h3, h4, .font-display { font-family: 'Outfit', sans-serif; }
-    .muscle-path { cursor: pointer; transition: fill 0.2s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s cubic-bezier(0.16, 1, 0.3, 1); fill: #1e293b; stroke: #334155; stroke-width: 1.2px; }
+    .muscle-path { cursor: pointer; transition: fill 0.2s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s cubic-bezier(0.16, 1, 0.3, 1); fill: #20242c; stroke: #353b47; stroke-width: 1.2px; }
     .muscle-group { cursor: pointer; outline: none; }
-    .muscle-group:hover .muscle-path, .muscle-path:hover, .muscle-group:focus-visible .muscle-path, .muscle-path:focus-visible { fill: #0891b2 !important; stroke: #67e8f9 !important; stroke-width: 1.8px !important; filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.8)) !important; }
-    .muscle-selected .muscle-path, .muscle-path.muscle-selected, g.muscle-selected path, g.muscle-selected rect { fill: #22d3ee !important; stroke: #ffffff !important; stroke-width: 2.5px !important; filter: drop-shadow(0 0 10px #22d3ee) drop-shadow(0 0 20px rgba(34, 211, 238, 0.9)) !important; }
+    .muscle-group:hover .muscle-path, .muscle-path:hover, .muscle-group:focus-visible .muscle-path, .muscle-path:focus-visible { fill: #65a30d !important; stroke: #bef264 !important; stroke-width: 1.8px !important; filter: drop-shadow(0 0 8px rgba(163, 230, 53, 0.8)) !important; }
+    .muscle-selected .muscle-path, .muscle-path.muscle-selected, g.muscle-selected path, g.muscle-selected rect { fill: #a3e635 !important; stroke: #ffffff !important; stroke-width: 2.5px !important; filter: drop-shadow(0 0 10px #a3e635) drop-shadow(0 0 20px rgba(163, 230, 53, 0.85)) !important; }
   </style>
 </head>
-<body class="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased selection:bg-cyan-500/20 selection:text-cyan-300">
+<body class="min-h-screen bg-[#090a0d] text-zinc-100 flex flex-col antialiased selection:bg-lime-400/20 selection:text-lime-300">
 
   <!-- Header -->
-  <header class="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md sticky top-0 z-40">
+  <header class="border-b border-zinc-800/80 bg-[#090a0d]/85 backdrop-blur-md sticky top-0 z-40">
     <div class="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-500 to-emerald-400 flex items-center justify-center text-slate-950 font-black text-xs tracking-tighter shadow-md shadow-cyan-500/20">
-          JD
+        <div class="w-8 h-8 rounded-xl bg-lime-400 flex items-center justify-center text-zinc-950 font-black text-xs tracking-tighter shadow-md shadow-lime-400/20">
+          KN
         </div>
         <div class="flex items-center gap-1.5">
           <span class="text-lg font-extrabold tracking-tight text-white font-display">
-            JDFit
+            Knewbie
           </span>
-          <span class="text-[10px] font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-800/60 px-1.5 py-0.5 rounded-md">
-            by Jaydeep
+          <span class="text-[10px] font-mono font-bold bg-lime-950/80 text-lime-300 border border-lime-700/60 px-1.5 py-0.5 rounded-md">
+            A newbie who knows.
           </span>
         </div>
       </div>
@@ -90,8 +90,8 @@ const html = `<!doctype html>
       <h1 class="text-2xl sm:text-3xl font-extrabold text-white font-display">
         Generate Your Workout
       </h1>
-      <p class="text-xs sm:text-sm text-slate-400">
-        Engineered by Jaydeep. Select your session duration, body parts, mode, and equipment.
+      <p class="text-xs sm:text-sm text-zinc-400">
+        A newbie who knows. Select your session duration, body parts, mode, and equipment.
       </p>
     </div>
 
@@ -156,7 +156,7 @@ const html = `<!doctype html>
           <div>
             <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
               <span class="w-5 h-5 rounded-full bg-cyan-500 text-slate-950 flex items-center justify-center text-xs font-black">3</span>
-              <span>Target Body Parts</span>
+              <span>Knewbie Map</span>
             </h2>
             <p id="muscleCountLabel" class="text-xs text-slate-400 mt-0.5">
               No muscles selected — will generate a balanced Full Body session.
@@ -291,7 +291,7 @@ const html = `<!doctype html>
           <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
           <div>
             <span class="text-[10px] uppercase font-mono tracking-wider text-cyan-400 block font-bold">Live Workout Player</span>
-            <h2 id="playerRoutineTitle" class="text-sm font-bold text-white truncate max-w-xs">JDFit Routine</h2>
+            <h2 id="playerRoutineTitle" class="text-sm font-bold text-white truncate max-w-xs">Knewbie Routine</h2>
           </div>
         </div>
         <div class="flex items-center gap-3">
@@ -337,8 +337,8 @@ const html = `<!doctype html>
   </div>
 
   <!-- Footer -->
-  <footer class="mt-auto border-t border-slate-900 bg-slate-950 py-6 text-center text-xs text-slate-500">
-    <p>© 2026 JDFit · Engineered by Jaydeep · Interactive Anatomical Workout Engine</p>
+  <footer class="mt-auto border-t border-zinc-900 bg-[#090a0d] py-6 text-center text-xs text-zinc-500">
+    <p>© 2026 Knewbie · A newbie who knows.</p>
   </footer>
 
   <!-- Core JavaScript -->
@@ -975,5 +975,5 @@ const html = `<!doctype html>
 </html>
 `;
 
-fs.writeFileSync(path.resolve(process.cwd(), 'jdfit.html'), html, 'utf8');
-console.log('Successfully generated jdfit.html');
+fs.writeFileSync(path.resolve(process.cwd(), 'knewbie.html'), html, 'utf8');
+console.log('Successfully generated knewbie.html');

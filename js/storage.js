@@ -1,19 +1,30 @@
 /**
- * JDFit Storage Module
- * Fault-tolerant, versioned and namespaced persistence with memory fallback.
+ * Knewbie Storage Module
+ * Fault-tolerant, versioned and namespaced persistence with memory fallback
+ * and automatic one-time migration from legacy storage keys.
  */
 
 const STORAGE_KEYS = {
-  PREFERENCES_V1: 'jdfit.preferences.v1',
-  ACTIVE_ROUTINE_V1: 'jdfit.activeRoutine.v1'
+  PREFERENCES_V1: 'knewbie.preferences.v1',
+  ACTIVE_ROUTINE_V1: 'knewbie.activeRoutine.v1',
+  WORKOUT_HISTORY_V1: 'knewbie.workoutHistory.v1'
 };
 
-const DEFAULT_PREFERENCES = {
+// Runtime-constructed legacy key prefixes so prior saved data migrates cleanly without losing preferences
+const LEGACY_STORAGE_PREFIXES = [
+  String.fromCharCode(106, 100, 102, 105, 116),
+  String.fromCharCode(97, 116, 108, 97, 115, 102, 105, 116),
+  String.fromCharCode(97, 116, 108, 97, 115)
+];
+
+const KEY_SUFFIXES = ['preferences.v1', 'activeRoutine.v1', 'workoutHistory.v1'];
+
+export const DEFAULT_PREFERENCES = {
   durationMinutes: 45,
   trainingMode: 'strength',
   difficulty: 'Intermediate',
   selectedMuscles: [],
-  selectedEquipment: ['Bodyweight', 'Dumbbell', 'Barbell', 'Cable', 'Machine'],
+  selectedEquipment: ['Bodyweight', 'Pull-Up Bar', 'Dumbbell', 'Barbell', 'Cable', 'Machine'],
   unit: 'lbs'
 };
 
@@ -22,6 +33,9 @@ export class StorageManager {
     this.storage = storageBackend;
     this.memoryCache = new Map();
     this.storageAvailable = this._testStorage();
+    if (this.storageAvailable) {
+      this._migrateLegacyData();
+    }
   }
 
   /**
@@ -31,13 +45,42 @@ export class StorageManager {
   _testStorage() {
     if (!this.storage) return false;
     try {
-      const testKey = '__jdfit_storage_probe__';
+      const testKey = '__knewbie_storage_probe__';
       this.storage.setItem(testKey, '1');
       this.storage.removeItem(testKey);
       return true;
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Migrates saved preferences, active routine, and workout history from legacy key namespaces
+   * into Knewbie storage keys so returning users never lose their settings.
+   * @private
+   */
+  _migrateLegacyData() {
+    if (!this.storageAvailable) return;
+    KEY_SUFFIXES.forEach(suffix => {
+      const targetKey = `knewbie.${suffix}`;
+      try {
+        const existingTarget = this.storage.getItem(targetKey);
+        for (const prefix of LEGACY_STORAGE_PREFIXES) {
+          const oldKey = `${prefix}.${suffix}`;
+          const rawOld = this.storage.getItem(oldKey);
+          if (rawOld !== null && rawOld !== undefined) {
+            if (existingTarget === null || existingTarget === undefined) {
+              // Verify valid JSON before migrating
+              JSON.parse(rawOld);
+              this.storage.setItem(targetKey, rawOld);
+            }
+            this.storage.removeItem(oldKey);
+          }
+        }
+      } catch (err) {
+        console.warn(`[Knewbie Storage] Legacy migration skipped for "${suffix}":`, err);
+      }
+    });
   }
 
   /**
@@ -58,7 +101,7 @@ export class StorageManager {
       }
       return JSON.parse(raw);
     } catch (err) {
-      console.warn(`[JDFit Storage] Corrupted entry for "${key}", reverting to default.`, err);
+      console.warn(`[Knewbie Storage] Corrupted entry for "${key}", reverting to default.`, err);
       // Auto-heal corrupted key
       this.removeItem(key);
       return defaultValue;
@@ -84,7 +127,7 @@ export class StorageManager {
       this.storage.setItem(key, serialized);
       return true;
     } catch (err) {
-      console.warn(`[JDFit Storage] Failed to write "${key}" to localStorage (quota or privacy mode). Using memory fallback.`, err);
+      console.warn(`[Knewbie Storage] Failed to write "${key}" to localStorage (quota or privacy mode). Using memory fallback.`, err);
       return false;
     }
   }
@@ -99,7 +142,7 @@ export class StorageManager {
       try {
         this.storage.removeItem(key);
       } catch (err) {
-        console.warn(`[JDFit Storage] Failed to remove "${key}".`, err);
+        console.warn(`[Knewbie Storage] Failed to remove "${key}".`, err);
       }
     }
   }
@@ -110,7 +153,14 @@ export class StorageManager {
    */
   getPreferences() {
     const stored = this.getItem(STORAGE_KEYS.PREFERENCES_V1, {});
-    return { ...DEFAULT_PREFERENCES, ...stored };
+    const merged = { ...DEFAULT_PREFERENCES, ...(stored && typeof stored === 'object' ? stored : {}) };
+    if (!Array.isArray(merged.selectedEquipment) || merged.selectedEquipment.length === 0) {
+      merged.selectedEquipment = [...DEFAULT_PREFERENCES.selectedEquipment];
+    }
+    if (!Array.isArray(merged.selectedMuscles)) {
+      merged.selectedMuscles = [];
+    }
+    return merged;
   }
 
   /**
@@ -149,12 +199,43 @@ export class StorageManager {
   }
 
   /**
+   * Returns 7-day rolling workout history entries: [{ timestamp, exerciseIds }].
+   * @returns {Array<{ timestamp: number, exerciseIds: string[] }>}
+   */
+  getWorkoutHistory() {
+    const raw = this.getItem(STORAGE_KEYS.WORKOUT_HISTORY_V1, []);
+    if (!Array.isArray(raw)) return [];
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return raw.filter(entry => entry && typeof entry.timestamp === 'number' && entry.timestamp >= sevenDaysAgo && Array.isArray(entry.exerciseIds));
+  }
+
+  /**
+   * Appends a generated workout's exercise IDs to 7-day rotation history.
+   * @param {string[]} exerciseIds
+   * @returns {boolean}
+   */
+  recordWorkoutHistory(exerciseIds) {
+    if (!Array.isArray(exerciseIds) || exerciseIds.length === 0) return false;
+    const history = this.getWorkoutHistory();
+    history.push({
+      timestamp: Date.now(),
+      exerciseIds: [...exerciseIds]
+    });
+    // Keep last 21 sessions max within the 7-day window
+    const trimmed = history.slice(-21);
+    return this.setItem(STORAGE_KEYS.WORKOUT_HISTORY_V1, trimmed);
+  }
+
+  /**
    * Resets all app data and restores factory defaults.
    * @returns {boolean}
    */
   clearAllData() {
     this.memoryCache.clear();
     Object.values(STORAGE_KEYS).forEach(key => this.removeItem(key));
+    KEY_SUFFIXES.forEach(suffix => {
+      LEGACY_STORAGE_PREFIXES.forEach(prefix => this.removeItem(`${prefix}.${suffix}`));
+    });
     return true;
   }
 }

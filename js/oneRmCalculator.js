@@ -1,5 +1,5 @@
 /**
- * JDFit One-Rep Max (1RM) Calculator Module
+ * Knewbie One-Rep Max (1RM) Calculator Module
  * Implements validated strength formulas (Brzycki & Epley) with strict domain constraints.
  */
 
