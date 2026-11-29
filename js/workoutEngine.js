@@ -1,74 +1,60 @@
 /**
  * Knewbie Workout Engine
- * Pipeline order:
- *   (1) Training Mode / Goal selection weighting
- *   (2) Target Muscle & Synergist selection (>= 2/3 primary target match)
- *   (3) Movement Pattern balancing (horizontal/vertical push & pull, knee/hip dominant, core)
- *   (4) Strict Experience Level filtering (Beginner-only, Beg+Int, Int+Adv-only)
- *   (5) Equipment filter LAST via SUBSTITUTION_MAP + Full-Gym equipment diversity + 7-day rotation
+ * Pipeline guarantees:
+ *   (A1) Strict equipment enforcement + selected equipment balance (no unselected gear leaks)
+ *   (A2) Strict binary experience level filtering (Beginner = Beginner ONLY; Experienced = Intermediate + Advanced ONLY)
+ *   (A3) Exact targeted muscle precision (>=5/6 primary target on single muscle; remainder strictly primary||secondary)
+ *   (A5) Compound-first protection on Full-Body slots
+ *   (A6) Anti-repeat variety across consecutive generations (<=2 shared), including Bodyweight-only
  */
 
-import { EXERCISES, MUSCLES, SYNERGIST_MAP, SUBSTITUTION_MAP } from './exerciseData.js';
+import { EXERCISES, MUSCLES, SUBSTITUTION_MAP } from './exerciseData.js';
 import { validateWorkoutConfig } from './utils.js';
 
-// Remembers previous generations per config signature so consecutive calls with
-// identical settings share <= 2 exercises and never repeat the identical workout.
 const lastSessionBySignature = new Map();
 const MAX_SHARED_WITH_PREVIOUS = 2;
 
 const MODE_LABELS = {
   strength: 'Strength',
   muscle_gain: 'Muscle Gain',
-  endurance: 'Endurance',
-  fat_loss: 'Fat Loss Conditioning',
-  both: 'Hybrid (Strength + Conditioning)',
-  cardio: 'HIIT Cardio'
+  fat_loss: 'Fat Loss Circuit',
+  cardio: 'HIIT Cardio Circuit'
 };
 
 /**
  * Filter exercises matching available equipment.
  * Strictly guarantees that if 'Pull-Up Bar' is NOT in selected equipment,
  * exercises requiring a bar/fixture (e.g. pullups, bar dips) are excluded.
- * @param {object} exercise
- * @param {string[]} selectedEquipment
- * @returns {boolean}
  */
 export function exerciseMatchesEquipment(exercise, selectedEquipment) {
   if (!exercise || !Array.isArray(selectedEquipment) || selectedEquipment.length === 0) {
     return false;
   }
-
   if (!selectedEquipment.includes(exercise.equipment)) {
     return false;
   }
-
   if (exercise.requiresBarOrFixture && !selectedEquipment.includes('Pull-Up Bar')) {
     return false;
   }
-
   return true;
 }
 
+function isPureBodyweightNoFixture(ex) {
+  return Boolean(ex && ex.equipment === 'Bodyweight' && !ex.requiresBarOrFixture);
+}
+
 /**
- * Strict experience level filter:
- * - Beginner: Beginner ONLY
- * - Intermediate: Beginner + Intermediate
- * - Advanced: Intermediate + Advanced ONLY (never Beginner)
- * @param {object} exercise
- * @param {'Beginner'|'Intermediate'|'Advanced'} difficulty
- * @returns {boolean}
+ * Strict binary experience level eligibility:
+ * - Beginner: Beginner-tagged exercises ONLY
+ * - Experienced: Intermediate- and Advanced-tagged exercises ONLY (NEVER Beginner)
  */
 export function exerciseMatchesDifficulty(exercise, difficulty) {
   if (!exercise) return false;
   if (difficulty === 'Beginner') return exercise.difficulty === 'Beginner';
-  if (difficulty === 'Intermediate') return exercise.difficulty === 'Beginner' || exercise.difficulty === 'Intermediate';
-  if (difficulty === 'Advanced') return exercise.difficulty === 'Intermediate' || exercise.difficulty === 'Advanced';
-  return true;
+  if (difficulty === 'Experienced') return exercise.difficulty === 'Intermediate' || exercise.difficulty === 'Advanced';
+  return false;
 }
 
-/**
- * Fisher-Yates unbiased shuffle.
- */
 function shuffleArray(arr) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -78,53 +64,38 @@ function shuffleArray(arr) {
   return copy;
 }
 
-/**
- * Computes set count strictly aligned to Experience Level & Mode:
- * Beginner: 2-3 sets, Intermediate: 3-4 sets, Advanced: 4-5 sets.
- */
 function getSetsForExercise(difficulty, mode, mechanics) {
-  const isHighDensityMode = mode === 'endurance' || mode === 'fat_loss' || mode === 'cardio';
+  const isHighDensityMode = mode === 'fat_loss' || mode === 'cardio';
   if (difficulty === 'Beginner') {
     return isHighDensityMode || mechanics === 'Isolation' ? 2 : 3;
   }
-  if (difficulty === 'Intermediate') {
-    return isHighDensityMode || mechanics === 'Isolation' ? 3 : 4;
-  }
-  // Advanced
-  return isHighDensityMode || mechanics === 'Isolation' ? 4 : 5;
+  // Experienced level uses 4 sets across modes
+  return 4;
 }
 
-/**
- * Mode-specific fitness score so Strength, Muscle Gain, Endurance, Fat Loss,
- * Cardio, and Hybrid pick meaningfully different exercises from the catalog.
- */
+function isSmallIsolationForCompoundSlot(ex) {
+  if (!ex) return false;
+  if (ex.mechanics === 'Isolation') return true;
+  const smallOnly = new Set(['biceps', 'triceps', 'forearms', 'calves']);
+  return ex.primaryMuscles.every(m => smallOnly.has(m));
+}
+
 function scoreExerciseForMode(ex, mode, difficulty, options = {}) {
-  let score = Math.random() * 14; // genuine variation on every generation
+  let score = Math.random() * 14;
 
   const tags = ex.modeTags || [];
   if (tags.includes(mode)) score += 28;
-
-  // Difficulty affinity within allowed range
-  if (difficulty === 'Intermediate' && ex.difficulty === 'Intermediate') score += 12;
-  if (difficulty === 'Advanced' && ex.difficulty === 'Advanced') score += 16;
 
   if (mode === 'strength') {
     if (ex.mechanics === 'Compound') score += 26;
     if (ex.laterality === 'bilateral') score += 10;
     if (['Barbell', 'Dumbbell', 'Machine'].includes(ex.equipment)) score += 12;
-    if (ex.movementPattern === 'conditioning' || ex.isCardio) score -= 35;
+    if (ex.movementPattern === 'conditioning' || ex.isCardio) score -= 40;
   } else if (mode === 'muscle_gain') {
     if (['Dumbbell', 'Cable', 'Machine', 'Barbell'].includes(ex.equipment)) score += 12;
     if (ex.mechanics === 'Isolation') score += 10;
     if (ex.mechanics === 'Compound') score += 10;
-    if (ex.movementPattern === 'conditioning') score -= 20;
-  } else if (mode === 'endurance') {
-    // Select distinct metabolic / continuous-tension exercises instead of 1RM power lifts
-    if (!tags.includes('strength')) score += 24;
-    if (ex.laterality === 'unilateral') score += 14;
-    if (['Cable', 'Bodyweight', 'Dumbbell', 'Machine'].includes(ex.equipment)) score += 12;
-    if (ex.equipment === 'Barbell' && ex.mechanics === 'Compound' && ex.tempo === '3-1-1') score -= 18;
-    if (ex.mechanics === 'Isolation' || ex.movementPattern === 'conditioning') score += 8;
+    if (ex.movementPattern === 'conditioning') score -= 25;
   } else if (mode === 'fat_loss') {
     if (ex.movementPattern === 'conditioning' || ex.isCardio) score += 32;
     if (ex.mechanics === 'Compound') score += 18;
@@ -137,24 +108,47 @@ function scoreExerciseForMode(ex, mode, difficulty, options = {}) {
   }
 
   // Anti-repeat & weekly rotation penalties
-  const { previousSet, historyFreq, equipCounts, selectedEquipment, preferNonBodyweight } = options;
+  const {
+    previousSet,
+    historyFreq,
+    equipCounts,
+    selectedEquipment,
+    missingEquipSet,
+    targetCount = 6,
+    eligibleEquipCount = 1,
+    hasNonBodyweightSelected = false,
+    preferMultiMuscleCoverSet = null
+  } = options;
+
   if (previousSet && previousSet.has(ex.id)) {
-    score -= 120;
+    score -= 140;
   }
   if (historyFreq && historyFreq[ex.id]) {
-    score -= historyFreq[ex.id] * 24;
+    score -= historyFreq[ex.id] * 26;
   }
 
-  // Equipment spread & preference when gym tools are selected alongside Bodyweight
-  if (preferNonBodyweight && ex.equipment === 'Bodyweight') {
-    score -= 22;
+  // Selected equipment representation & balance
+  if (mode !== 'cardio' && selectedEquipment && selectedEquipment.length > 0) {
+    const usedCount = (equipCounts && equipCounts[ex.equipment]) || 0;
+    const idealShare = Math.max(1, targetCount / Math.max(1, eligibleEquipCount));
+
+    if (missingEquipSet && missingEquipSet.has(ex.equipment)) {
+      score += 55;
+    } else if (usedCount < Math.floor(idealShare)) {
+      score += 18;
+    } else if (usedCount >= Math.ceil(idealShare)) {
+      score -= 30;
+    }
+
+    if (hasNonBodyweightSelected && ex.equipment === 'Bodyweight' && usedCount >= Math.floor(idealShare)) {
+      score -= 28;
+    }
   }
-  if (equipCounts && selectedEquipment && selectedEquipment.length > 1) {
-    const usedCount = equipCounts[ex.equipment] || 0;
-    if (usedCount === 0 && ex.equipment !== 'Bodyweight') {
+
+  // When multiple muscles are selected, slightly reward covering an as-yet-uncovered primary muscle
+  if (preferMultiMuscleCoverSet && preferMultiMuscleCoverSet.size > 0) {
+    if (ex.primaryMuscles.some(m => preferMultiMuscleCoverSet.has(m))) {
       score += 24;
-    } else if (usedCount >= 2) {
-      score -= usedCount * 8;
     }
   }
 
@@ -162,53 +156,83 @@ function scoreExerciseForMode(ex, mode, difficulty, options = {}) {
 }
 
 /**
- * Resolves an exercise into an equipment-compatible exercise via SUBSTITUTION_MAP
- * or pattern+muscle fallback while strictly preserving difficulty rules.
+ * Resolves a candidate to a strictly equipment-compatible exercise via SUBSTITUTION_MAP
+ * or pattern+muscle fallback, strictly honoring selectedEquipment, difficulty, and optional muscle constraints.
  */
-function resolveWithSubstitution(candidate, catalog, selectedEquipment, difficulty, usedIds, previousSet) {
-  if (exerciseMatchesEquipment(candidate, selectedEquipment)) {
+function resolveWithSubstitution(
+  candidate,
+  catalog,
+  selectedEquipment,
+  difficulty,
+  usedIds,
+  previousSet,
+  requiredMuscles = [],
+  allowPureBodyweightFallback = false
+) {
+  const levelOk = ex => exerciseMatchesDifficulty(ex, difficulty);
+
+  const equipOk = ex =>
+    exerciseMatchesEquipment(ex, selectedEquipment) ||
+    (allowPureBodyweightFallback && isPureBodyweightNoFixture(ex));
+
+  const muscleOk = ex =>
+    requiredMuscles.length === 0 ||
+    ex.primaryMuscles.some(m => requiredMuscles.includes(m)) ||
+    (ex.secondaryMuscles && ex.secondaryMuscles.some(m => requiredMuscles.includes(m)));
+
+  if (equipOk(candidate) && levelOk(candidate) && muscleOk(candidate) && !usedIds.has(candidate.id)) {
     return candidate;
   }
 
   const byId = new Map(catalog.map(e => [e.id, e]));
   const chain = SUBSTITUTION_MAP[candidate.id] || [];
 
-  // 1. Traverse explicit substitution chain (prefer non-repeated first)
-  const validChainMatches = chain
+  // 1. Traverse explicit substitution chain — ALWAYS prefer strictly selectedEquipment first
+  const strictChain = chain
     .map(id => byId.get(id))
     .filter(
       sub =>
         sub &&
         !usedIds.has(sub.id) &&
         exerciseMatchesEquipment(sub, selectedEquipment) &&
-        exerciseMatchesDifficulty(sub, difficulty)
+        levelOk(sub) &&
+        muscleOk(sub)
     );
 
-  if (validChainMatches.length > 0) {
-    const fresh = validChainMatches.filter(s => !previousSet.has(s.id));
-    return fresh[0] || validChainMatches[0];
+  if (strictChain.length > 0) {
+    const fresh = strictChain.filter(s => !previousSet.has(s.id));
+    return fresh[0] || strictChain[0];
   }
 
-  // 2. Fallback: find same pattern + overlapping primary muscle matching equipment & level
-  const samePattern = catalog.filter(
+  // 2. Fallback: same pattern + overlapping primary muscle strictly within selectedEquipment
+  const strictSamePattern = catalog.filter(
     e =>
       !usedIds.has(e.id) &&
       e.movementPattern === candidate.movementPattern &&
       e.primaryMuscles.some(m => candidate.primaryMuscles.includes(m)) &&
       exerciseMatchesEquipment(e, selectedEquipment) &&
-      exerciseMatchesDifficulty(e, difficulty)
+      levelOk(e) &&
+      muscleOk(e)
   );
-  if (samePattern.length > 0) {
-    const fresh = samePattern.filter(s => !previousSet.has(s.id));
-    return fresh[0] || samePattern[0];
+  if (strictSamePattern.length > 0) {
+    const fresh = strictSamePattern.filter(s => !previousSet.has(s.id));
+    return fresh[0] || strictSamePattern[0];
+  }
+
+  // 3. Emergency pure-Bodyweight fallback ONLY if caller enabled it (no selectedEquipment match exists)
+  if (allowPureBodyweightFallback) {
+    const bwChain = chain
+      .map(id => byId.get(id))
+      .filter(sub => sub && !usedIds.has(sub.id) && isPureBodyweightNoFixture(sub) && levelOk(sub) && muscleOk(sub));
+    if (bwChain.length > 0) {
+      const fresh = bwChain.filter(s => !previousSet.has(s.id));
+      return fresh[0] || bwChain[0];
+    }
   }
 
   return null;
 }
 
-/**
- * Returns Full-Body pattern slots ensuring upper push/pull, knee/hip dominant lower body, and core.
- */
 function buildFullBodyPatternPlan(targetCount, trainingMode) {
   const pushPullToggle = Math.random() < 0.5;
   if (targetCount === 4) {
@@ -231,7 +255,6 @@ function buildFullBodyPatternPlan(targetCount, trainingMode) {
     ];
   }
 
-  // 8 exercises
   return [
     'horizontal push',
     'horizontal pull',
@@ -246,16 +269,6 @@ function buildFullBodyPatternPlan(targetCount, trainingMode) {
 
 /**
  * Generates an optimized, balanced workout routine based on user criteria.
- * @param {object} config
- * @param {number} config.durationMinutes - 30, 45, or 60.
- * @param {string[]} config.selectedMuscles - Array of muscle IDs, or empty for Full Body.
- * @param {string[]} config.selectedEquipment - Array of equipment IDs.
- * @param {string} config.difficulty - 'Beginner' | 'Intermediate' | 'Advanced'.
- * @param {string} config.trainingMode - 'strength' | 'muscle_gain' | 'endurance' | 'fat_loss' | 'both' | 'cardio'.
- * @param {string[]} [config.previousExerciseIds] - Optional IDs from last routine to avoid repeating.
- * @param {Record<string, number>} [config.recentHistoryCounts] - Optional 7-day exercise usage counts.
- * @param {object[]} [exerciseCatalog=EXERCISES] - Optional catalog for testing.
- * @returns {object}
  */
 export function generateWorkout(config, exerciseCatalog = EXERCISES) {
   const validation = validateWorkoutConfig(config);
@@ -276,10 +289,8 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
   const targetCount = durationMinutes === 30 ? 4 : durationMinutes === 45 ? 6 : 8;
   const isFullBody = !selectedMuscles || selectedMuscles.length === 0;
   const isHomeOnly = selectedEquipment.length === 1 && selectedEquipment[0] === 'Bodyweight';
-  const hasGymEquipment = selectedEquipment.some(eq => ['Dumbbell', 'Barbell', 'Cable', 'Machine'].includes(eq));
-  const isFullGym = ['Dumbbell', 'Barbell', 'Cable', 'Machine'].every(eq => selectedEquipment.includes(eq));
+  const hasNonBodyweightSelected = selectedEquipment.some(eq => eq !== 'Bodyweight');
 
-  // Build previous-session repeat guard
   const configSig = JSON.stringify({
     durationMinutes,
     trainingMode,
@@ -288,62 +299,147 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
     selectedEquipment: [...selectedEquipment].sort()
   });
   const storedPrevIds = lastSessionBySignature.get(configSig) || [];
-  const previousList = Array.isArray(previousExerciseIds) && previousExerciseIds.length > 0 ? previousExerciseIds : storedPrevIds;
+  const previousList =
+    Array.isArray(previousExerciseIds) && previousExerciseIds.length > 0 ? previousExerciseIds : storedPrevIds;
   const previousSet = new Set(previousList);
 
   const isCompatible = ex => exerciseMatchesEquipment(ex, selectedEquipment);
   const isLevelAllowed = ex => exerciseMatchesDifficulty(ex, difficulty);
+
+  // Determine which selected equipment types can actually supply at least 1 eligible exercise
+  // (for targeted workouts, matching target muscles; for full body, matching level)
+  const relevantEquipCatalog = exerciseCatalog.filter(ex => {
+    if (!isCompatible(ex) || !isLevelAllowed(ex)) return false;
+    if (trainingMode === 'cardio') return ex.equipment === 'Bodyweight';
+    if (isFullBody) return true;
+    return (
+      ex.primaryMuscles.some(m => selectedMuscles.includes(m)) ||
+      (ex.secondaryMuscles && ex.secondaryMuscles.some(m => selectedMuscles.includes(m)))
+    );
+  });
+
+  const eligibleEquipment = selectedEquipment.filter(eq => relevantEquipCatalog.some(ex => ex.equipment === eq));
+  const missingEquipSet = new Set(trainingMode === 'cardio' ? [] : eligibleEquipment);
 
   let chosenExercises = [];
   const usedIds = new Set();
   const equipCounts = {};
   let sharedWithPrevCount = 0;
 
-  const pickBestFromPool = (pool, modeForScoring, allowRepeatOverride = false) => {
-    const filtered = pool.filter(ex => !usedIds.has(ex.id) && isLevelAllowed(ex));
-    if (filtered.length === 0) return null;
+  /**
+   * Core binary-level selector:
+   * Strictly enforces exerciseMatchesDifficulty (Beginner vs Experienced) in every pass.
+   */
+  const pickFromPool = (pool, modeForScoring, opts = {}) => {
+    const {
+      allowRepeatOverride = false,
+      allowBwEmergency = false,
+      requiredMuscles = [],
+      preferEquipmentSet = null,
+      uncoveredPrimaryMuscles = null,
+      preferCompound = false
+    } = opts;
 
-    // Prefer candidates not in previousSet if we've hit our repeat cap
-    const nonRepeated = filtered.filter(ex => !previousSet.has(ex.id));
-    const eligible =
-      !allowRepeatOverride && nonRepeated.length > 0 && sharedWithPrevCount >= MAX_SHARED_WITH_PREVIOUS
-        ? nonRepeated
-        : filtered;
+    const tryPick = (enforceMissingEquip, allowBwFallback, bypassRepeatCap) => {
+      let candidates = pool.filter(ex => !usedIds.has(ex.id) && isLevelAllowed(ex));
 
-    const scored = eligible
-      .map(ex => ({
-        ex,
-        score: scoreExerciseForMode(ex, modeForScoring, difficulty, {
-          previousSet,
-          historyFreq: recentHistoryCounts,
-          equipCounts,
+      if (preferCompound) {
+        const comp = candidates.filter(ex => !isSmallIsolationForCompoundSlot(ex));
+        if (comp.length > 0) candidates = comp;
+      }
+
+      if (enforceMissingEquip && preferEquipmentSet && preferEquipmentSet.size > 0) {
+        const eqMatches = candidates.filter(ex => preferEquipmentSet.has(ex.equipment));
+        if (eqMatches.length > 0) candidates = eqMatches;
+      }
+
+      if (!bypassRepeatCap && sharedWithPrevCount >= MAX_SHARED_WITH_PREVIOUS) {
+        const nonRep = candidates.filter(ex => !previousSet.has(ex.id));
+        if (nonRep.length > 0) candidates = nonRep;
+      }
+
+      if (candidates.length === 0) return null;
+
+      const scored = candidates
+        .map(ex => ({
+          ex,
+          score: scoreExerciseForMode(ex, modeForScoring, difficulty, {
+            previousSet,
+            historyFreq: recentHistoryCounts,
+            equipCounts,
+            selectedEquipment,
+            missingEquipSet,
+            targetCount,
+            eligibleEquipCount: Math.max(1, eligibleEquipment.length),
+            hasNonBodyweightSelected,
+            preferMultiMuscleCoverSet: uncoveredPrimaryMuscles
+          })
+        }))
+        .sort((a, b) => b.score - a.score);
+
+      for (const item of scored) {
+        const resolved = resolveWithSubstitution(
+          item.ex,
+          exerciseCatalog,
           selectedEquipment,
-          preferNonBodyweight: hasGymEquipment && modeForScoring !== 'cardio'
-        })
-      }))
-      .sort((a, b) => b.score - a.score);
+          difficulty,
+          usedIds,
+          previousSet,
+          requiredMuscles,
+          allowBwFallback
+        );
+        if (!resolved || usedIds.has(resolved.id)) continue;
+        if (!isLevelAllowed(resolved)) continue;
+        if (!allowBwFallback && !isCompatible(resolved)) continue;
+        if (allowBwFallback && !isCompatible(resolved) && !isPureBodyweightNoFixture(resolved)) continue;
 
-    for (const item of scored) {
-      const resolved = resolveWithSubstitution(
-        item.ex,
-        exerciseCatalog,
-        selectedEquipment,
-        difficulty,
-        usedIds,
-        previousSet
-      );
-      if (resolved && !usedIds.has(resolved.id) && isLevelAllowed(resolved)) {
+        if (enforceMissingEquip && preferEquipmentSet && preferEquipmentSet.size > 0 && !preferEquipmentSet.has(resolved.equipment)) {
+          continue;
+        }
+
         if (
-          !allowRepeatOverride &&
+          !bypassRepeatCap &&
           previousSet.has(resolved.id) &&
-          sharedWithPrevCount >= MAX_SHARED_WITH_PREVIOUS &&
-          scored.some(s => !previousSet.has(s.ex.id) && isCompatible(s.ex))
+          sharedWithPrevCount >= MAX_SHARED_WITH_PREVIOUS
         ) {
           continue;
         }
+
         return resolved;
       }
+      return null;
+    };
+
+    const remainingSlots = targetCount - chosenExercises.length;
+    const mustPrioritizeMissingEquip =
+      trainingMode !== 'cardio' &&
+      missingEquipSet.size > 0 &&
+      remainingSlots <= missingEquipSet.size;
+
+    // 1. Missing selected equipment + strict selectedEquipment + strict level
+    if (missingEquipSet.size > 0) {
+      const pMissing = tryPick(true, false, allowRepeatOverride);
+      if (pMissing) return pMissing;
     }
+
+    // 2. Strict selectedEquipment + strict level
+    if (!mustPrioritizeMissingEquip) {
+      const pStrict = tryPick(false, false, allowRepeatOverride);
+      if (pStrict) return pStrict;
+    }
+
+    // 3. Repeat cap override (before emergency Bodyweight fallback)
+    if (!allowRepeatOverride) {
+      const pRepeat = tryPick(false, false, true);
+      if (pRepeat) return pRepeat;
+    }
+
+    // 4. Pure zero-fixture Bodyweight fallback ONLY if selectedEquipment has zero eligible exercises left
+    if (allowBwEmergency) {
+      const pBw = tryPick(false, true, true);
+      if (pBw) return pBw;
+    }
+
     return null;
   };
 
@@ -352,84 +448,129 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
     chosenExercises.push(ex);
     usedIds.add(ex.id);
     equipCounts[ex.equipment] = (equipCounts[ex.equipment] || 0) + 1;
+    missingEquipSet.delete(ex.equipment);
     if (previousSet.has(ex.id)) sharedWithPrevCount++;
   };
 
   // =========================================================================
-  // BRANCH 1: CARDIO MODE (Bodyweight HIIT Intervals, level-filtered)
+  // BRANCH 1: CARDIO MODE (Bodyweight HIIT Intervals, strictly level-filtered)
   // =========================================================================
   if (trainingMode === 'cardio') {
     const cardioPrimary = exerciseCatalog.filter(
-      ex => ex.isCardio && ex.equipment === 'Bodyweight' && isLevelAllowed(ex)
+      ex => ex.isCardio && isPureBodyweightNoFixture(ex) && isLevelAllowed(ex)
     );
     const cardioDynamicBw = exerciseCatalog.filter(
       ex =>
         !ex.isCardio &&
-        ex.equipment === 'Bodyweight' &&
-        !ex.requiresBarOrFixture &&
+        isPureBodyweightNoFixture(ex) &&
         isLevelAllowed(ex) &&
-        (ex.modeTags?.includes('cardio') || ex.modeTags?.includes('fat_loss') || ex.modeTags?.includes('endurance'))
+        (ex.modeTags?.includes('cardio') || ex.modeTags?.includes('fat_loss'))
     );
 
     const pool = [...shuffleArray(cardioPrimary), ...shuffleArray(cardioDynamicBw)];
     while (chosenExercises.length < targetCount) {
-      const picked = pickBestFromPool(pool, 'cardio');
+      const picked = pickFromPool(pool, 'cardio', { allowBwEmergency: true });
       if (!picked) break;
       commitExercise(picked);
     }
   }
 
   // =========================================================================
-  // BRANCH 2: TARGETED MUSCLES MODE (>= 2/3 primary target, remainder direct synergists)
+  // BRANCH 2: TARGETED MUSCLES MODE
+  // Single muscle: >= 5 of 6 primary target (3/4, 5/6, 6/8); remainder strictly primary || secondary
   // =========================================================================
   else if (!isFullBody) {
-    const minPrimaryCount = Math.ceil((targetCount * 2) / 3);
-    const synergistMuscles = new Set();
-    selectedMuscles.forEach(m => {
-      (SYNERGIST_MAP[m] || []).forEach(syn => {
-        if (!selectedMuscles.includes(syn)) synergistMuscles.add(syn);
-      });
-    });
+    const isSingleMuscle = selectedMuscles.length === 1;
+    const minPrimaryCount = isSingleMuscle
+      ? targetCount >= 8
+        ? 6
+        : targetCount >= 6
+          ? 5
+          : 3
+      : Math.ceil((targetCount * 3) / 4);
 
-    const primaryPool = exerciseCatalog.filter(
-      ex => isLevelAllowed(ex) && ex.primaryMuscles.some(m => selectedMuscles.includes(m))
+    const uncoveredPrimary = new Set(selectedMuscles);
+
+    // Strictly compatible equipment pools first
+    const primaryStrictPool = exerciseCatalog.filter(
+      ex => isCompatible(ex) && isLevelAllowed(ex) && ex.primaryMuscles.some(m => selectedMuscles.includes(m))
+    );
+    const secondaryStrictPool = exerciseCatalog.filter(
+      ex =>
+        isCompatible(ex) &&
+        isLevelAllowed(ex) &&
+        !ex.primaryMuscles.some(m => selectedMuscles.includes(m)) &&
+        ex.secondaryMuscles &&
+        ex.secondaryMuscles.some(m => selectedMuscles.includes(m))
     );
 
-    const synergistPool = exerciseCatalog.filter(
+    // Also include substitution-capable candidates from full catalog (resolved cleanly into selectedEquipment)
+    const primaryAnyPool = exerciseCatalog.filter(
+      ex => isLevelAllowed(ex) && ex.primaryMuscles.some(m => selectedMuscles.includes(m))
+    );
+    const secondaryAnyPool = exerciseCatalog.filter(
       ex =>
         isLevelAllowed(ex) &&
         !ex.primaryMuscles.some(m => selectedMuscles.includes(m)) &&
-        (ex.secondaryMuscles.some(m => selectedMuscles.includes(m)) ||
-          ex.primaryMuscles.some(m => synergistMuscles.has(m)))
+        ex.secondaryMuscles &&
+        ex.secondaryMuscles.some(m => selectedMuscles.includes(m))
     );
 
-    const isHybrid = trainingMode === 'both';
-    const strengthHalfCount = Math.ceil(targetCount / 2);
-
-    // Fill primary target muscle slots first (up to at least 2/3, or more if pool allows)
-    while (chosenExercises.length < minPrimaryCount) {
-      const slotMode = isHybrid ? (chosenExercises.length < strengthHalfCount ? 'strength' : 'endurance') : trainingMode;
-      const picked = pickBestFromPool(primaryPool, slotMode);
-      if (!picked) break;
-      commitExercise(picked);
-    }
-
-    // Fill remaining slots with additional primary or direct synergists ONLY (never unrelated muscles)
-    const combinedTargetPool = [...primaryPool, ...synergistPool];
+    // Phase 2A: Fill as many primary-target slots as possible (strictly targeting >= minPrimaryCount, up to targetCount)
     while (chosenExercises.length < targetCount) {
-      const slotMode = isHybrid ? (chosenExercises.length < strengthHalfCount ? 'strength' : 'endurance') : trainingMode;
-      // Prefer remaining primary matches or direct synergists equally with mode weighting
-      const pickedPrimary = chosenExercises.length < targetCount - 1 ? pickBestFromPool(primaryPool, slotMode) : null;
-      const picked = pickedPrimary || pickBestFromPool(combinedTargetPool, slotMode);
+      const pickedStrict = pickFromPool(primaryStrictPool, trainingMode, {
+        requiredMuscles: selectedMuscles,
+        preferEquipmentSet: missingEquipSet,
+        uncoveredPrimaryMuscles: uncoveredPrimary
+      });
+
+      const picked =
+        pickedStrict ||
+        pickFromPool(primaryAnyPool, trainingMode, {
+          requiredMuscles: selectedMuscles,
+          preferEquipmentSet: missingEquipSet,
+          uncoveredPrimaryMuscles: uncoveredPrimary,
+          allowBwEmergency: chosenExercises.length < minPrimaryCount && isHomeOnly
+        });
+
       if (!picked) break;
       commitExercise(picked);
+      picked.primaryMuscles.forEach(m => uncoveredPrimary.delete(m));
     }
 
-    // Ultra-safe fallback if a tiny equipment+level constraint (e.g. Bodyweight-only single muscle) still needs slots
+    // Phase 2B: If primary pool was smaller than targetCount, fill remaining slots strictly with primary || secondary matches
+    if (chosenExercises.length < targetCount) {
+      const targetUnionStrict = [...primaryStrictPool, ...secondaryStrictPool];
+      const targetUnionAny = [...primaryAnyPool, ...secondaryAnyPool];
+
+      while (chosenExercises.length < targetCount) {
+        const picked =
+          pickFromPool(targetUnionStrict, trainingMode, {
+            requiredMuscles: selectedMuscles,
+            preferEquipmentSet: missingEquipSet
+          }) ||
+          pickFromPool(targetUnionAny, trainingMode, {
+            requiredMuscles: selectedMuscles,
+            preferEquipmentSet: missingEquipSet,
+            allowBwEmergency: true
+          });
+
+        if (!picked) break;
+        commitExercise(picked);
+      }
+    }
+
+    // Phase 2C: Ultra-rare fallback ONLY if selectedEquipment + difficulty genuinely lacks targetCount primary||secondary exercises across entire catalog
     if (chosenExercises.length < targetCount) {
       const compatFallback = exerciseCatalog.filter(ex => isCompatible(ex) && isLevelAllowed(ex));
       while (chosenExercises.length < targetCount) {
-        const picked = pickBestFromPool(compatFallback, trainingMode, true);
+        const picked =
+          pickFromPool(compatFallback, trainingMode, { allowRepeatOverride: true }) ||
+          pickFromPool(
+            exerciseCatalog.filter(ex => isPureBodyweightNoFixture(ex) && isLevelAllowed(ex)),
+            trainingMode,
+            { allowRepeatOverride: true, allowBwEmergency: true }
+          );
         if (!picked) break;
         commitExercise(picked);
       }
@@ -437,75 +578,117 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
   }
 
   // =========================================================================
-  // BRANCH 3: FULL BODY MODE (Balanced Movement Patterns + Equipment Spread)
+  // BRANCH 3: FULL BODY MODE (Balanced Movement Patterns + Selected Equipment Spread)
   // =========================================================================
   else {
-    const isHybrid = trainingMode === 'both';
-    const strengthHalfCount = Math.ceil(targetCount / 2);
     const patternPlan = buildFullBodyPatternPlan(targetCount, trainingMode);
-
-    // For Full Gym sessions, guarantee Dumbbell, Barbell, Cable, Machine spread when available
-    const missingGymEquip = isFullGym ? shuffleArray(['Barbell', 'Dumbbell', 'Cable', 'Machine']) : [];
 
     for (let slotIdx = 0; slotIdx < patternPlan.length && chosenExercises.length < targetCount; slotIdx++) {
       const slotPattern = patternPlan[slotIdx];
-      const slotMode = isHybrid ? (slotIdx < strengthHalfCount ? 'strength' : 'fat_loss') : trainingMode;
+      const isMainLiftPattern = [
+        'horizontal push',
+        'horizontal pull',
+        'vertical push',
+        'vertical pull',
+        'knee-dominant',
+        'hip-dominant'
+      ].includes(slotPattern);
 
-      let patternPool = exerciseCatalog.filter(
+      const strictPatternPool = exerciseCatalog.filter(
+        ex =>
+          isCompatible(ex) &&
+          isLevelAllowed(ex) &&
+          (ex.movementPattern === slotPattern || (ex.secondaryPatterns && ex.secondaryPatterns.includes(slotPattern)))
+      );
+
+      const anyPatternPool = exerciseCatalog.filter(
         ex =>
           isLevelAllowed(ex) &&
           (ex.movementPattern === slotPattern || (ex.secondaryPatterns && ex.secondaryPatterns.includes(slotPattern)))
       );
 
-      // If Full Gym and we still need one of the 4 core gym equipment types, boost/prefer it in compatible slots
-      if (missingGymEquip.length > 0) {
-        const nextEq = missingGymEquip.find(eq => {
-          const hasMatch = patternPool.some(ex => ex.equipment === eq && isLevelAllowed(ex));
-          return hasMatch;
-        });
-        if (nextEq) {
-          const eqSubset = patternPool.filter(ex => ex.equipment === nextEq);
-          const pickedEq = pickBestFromPool(eqSubset, slotMode);
-          if (pickedEq) {
-            const idxToRemove = missingGymEquip.indexOf(pickedEq.equipment);
-            if (idxToRemove !== -1) missingGymEquip.splice(idxToRemove, 1);
-            commitExercise(pickedEq);
-            continue;
+      // Lookahead MRV: if any missing selected equipment has fewer future slots matching current difficulty, prioritize it now
+      let effectivePreferEquipSet = missingEquipSet;
+      if (missingEquipSet.size > 0) {
+        const candidatesNow = new Set(strictPatternPool.map(ex => ex.equipment));
+        const missingHere = [...missingEquipSet].filter(eq => candidatesNow.has(eq));
+        if (missingHere.length > 0) {
+          const remainingPatterns = patternPlan.slice(slotIdx + 1);
+          const futureMatchesFor = eq =>
+            remainingPatterns.filter(pat =>
+              exerciseCatalog.some(
+                ex =>
+                  !usedIds.has(ex.id) &&
+                  ex.equipment === eq &&
+                  isLevelAllowed(ex) &&
+                  (ex.movementPattern === pat || (ex.secondaryPatterns && ex.secondaryPatterns.includes(pat)))
+              )
+            ).length;
+
+          const ranked = missingHere
+            .map(eq => ({
+              eq,
+              future: futureMatchesFor(eq),
+              isWeightedPriority: eq !== 'Bodyweight' && eq !== 'Pull-Up Bar' ? 0 : 1
+            }))
+            .sort((a, b) => a.future - b.future || a.isWeightedPriority - b.isWeightedPriority);
+
+          const minFuture = ranked[0].future;
+          const urgent = ranked.filter(r => r.future <= minFuture + 1 && r.future === minFuture).map(r => r.eq);
+          if (urgent.length > 0 && minFuture <= 1) {
+            effectivePreferEquipSet = new Set(urgent);
+          } else {
+            const tightest = ranked.filter(r => r.future === minFuture).map(r => r.eq);
+            if (tightest.length > 0) effectivePreferEquipSet = new Set(tightest);
           }
         }
       }
 
-      const picked = pickBestFromPool(patternPool, slotMode);
+      const picked =
+        pickFromPool(strictPatternPool, trainingMode, {
+          preferEquipmentSet: effectivePreferEquipSet,
+          preferCompound: isMainLiftPattern
+        }) ||
+        pickFromPool(strictPatternPool, trainingMode, {
+          preferEquipmentSet: missingEquipSet,
+          preferCompound: isMainLiftPattern
+        }) ||
+        pickFromPool(anyPatternPool, trainingMode, {
+          preferEquipmentSet: missingEquipSet,
+          preferCompound: isMainLiftPattern
+        }) ||
+        pickFromPool(anyPatternPool, trainingMode, {
+          preferEquipmentSet: missingEquipSet,
+          allowBwEmergency: true
+        });
+
       if (picked) {
-        const idxToRemove = missingGymEquip.indexOf(picked.equipment);
-        if (idxToRemove !== -1) missingGymEquip.splice(idxToRemove, 1);
         commitExercise(picked);
       }
     }
 
-    // Backfill any remaining Full Body slots across compatible level-matched exercises
+    // Backfill any remaining Full Body slots across strictly compatible exercises first, then pure BW fallback if truly starved
     if (chosenExercises.length < targetCount) {
-      const remainingPool = exerciseCatalog.filter(ex => isCompatible(ex) && isLevelAllowed(ex));
+      const remainingCompat = exerciseCatalog.filter(ex => isCompatible(ex) && isLevelAllowed(ex));
       while (chosenExercises.length < targetCount) {
-        const slotMode = isHybrid && chosenExercises.length >= strengthHalfCount ? 'fat_loss' : trainingMode;
-        const picked = pickBestFromPool(remainingPool, slotMode, true);
+        const picked =
+          pickFromPool(remainingCompat, trainingMode, {
+            allowRepeatOverride: true,
+            preferEquipmentSet: missingEquipSet
+          }) ||
+          pickFromPool(
+            exerciseCatalog.filter(ex => isPureBodyweightNoFixture(ex) && isLevelAllowed(ex)),
+            trainingMode,
+            { allowRepeatOverride: true, allowBwEmergency: true }
+          );
         if (!picked) break;
         commitExercise(picked);
       }
     }
   }
 
-  // Order exercises cleanly:
-  // - In non-hybrid modes, place Compound multi-joint lifts first and Isolation second.
-  // - In hybrid ('both'), keep first half strength compounds and second half conditioning/endurance.
-  if (trainingMode === 'both') {
-    const half = Math.ceil(chosenExercises.length / 2);
-    const block1 = chosenExercises
-      .slice(0, half)
-      .sort((a, b) => (a.mechanics === 'Compound' ? -1 : 1) - (b.mechanics === 'Compound' ? -1 : 1));
-    const block2 = chosenExercises.slice(half);
-    chosenExercises = [...block1, ...block2];
-  } else if (trainingMode === 'strength' || trainingMode === 'muscle_gain') {
+  // Ordering: Compound first for Strength and Muscle Gain
+  if (trainingMode === 'strength' || trainingMode === 'muscle_gain') {
     chosenExercises = [...chosenExercises].sort((a, b) => {
       if (a.mechanics === 'Compound' && b.mechanics !== 'Compound') return -1;
       if (b.mechanics === 'Compound' && a.mechanics !== 'Compound') return 1;
@@ -513,15 +696,15 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
     });
   }
 
-  // Record this session for future consecutive-call anti-repeat guarantees
   lastSessionBySignature.set(
     configSig,
     chosenExercises.map(e => e.id)
   );
 
-  // Build Title & Subtitle (FIX 2, FIX 4, FIX 6: title reflects goal & muscles, NEVER equipment; Cardio never lists equipment)
   const muscleTitle =
-    selectedMuscles.length > 0 ? selectedMuscles.map(m => MUSCLES[m]?.commonName || MUSCLES[m]?.name || m).join(' & ') : 'Full Body';
+    selectedMuscles.length > 0
+      ? selectedMuscles.map(m => MUSCLES[m]?.commonName || MUSCLES[m]?.name || m).join(' & ')
+      : 'Full Body';
   const modeDisplay = MODE_LABELS[trainingMode] || trainingMode;
 
   const routineTitle =
@@ -531,17 +714,14 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
 
   const routineDescription =
     trainingMode === 'cardio'
-      ? `${difficulty} ${modeDisplay} · Zero-equipment interval conditioning (~${durationMinutes} mins).`
-      : `${difficulty} ${modeDisplay} routine · ${chosenExercises.length} exercises (~${durationMinutes} mins).`;
+      ? `${difficulty} · ${modeDisplay} · ${chosenExercises.length} Exercises · ${durationMinutes} Mins`
+      : `${difficulty} · ${modeDisplay} · ${chosenExercises.length} Exercises · ${durationMinutes} Mins`;
 
-  // Build Structured Prescription per Exercise (FIX 2)
   const exercises = chosenExercises.map((ex, idx) => {
     let isTimed = false;
     let repText = '';
     let durationSeconds = undefined;
     let restSeconds = 60;
-    let block = undefined;
-    let blockLabel = undefined;
 
     const sets = getSetsForExercise(difficulty, trainingMode, ex.mechanics);
     const beginnerRestBonus = difficulty === 'Beginner' ? 15 : 0;
@@ -551,37 +731,16 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
       repText = '1 min timed';
       durationSeconds = 60;
       restSeconds = 25;
-    } else if (trainingMode === 'endurance') {
-      // ALL exercises (including Barbell!) follow the Endurance timed protocol + short rest
-      isTimed = true;
-      repText = '1 min timed';
-      durationSeconds = 60;
-      restSeconds = difficulty === 'Beginner' ? 45 : difficulty === 'Intermediate' ? 35 : 30;
     } else if (trainingMode === 'fat_loss') {
       isTimed = true;
       repText = '40s circuit';
       durationSeconds = 40;
-      restSeconds = difficulty === 'Beginner' ? 25 : difficulty === 'Intermediate' ? 20 : 15;
+      restSeconds = difficulty === 'Beginner' ? 25 : 20;
     } else if (trainingMode === 'muscle_gain') {
       isTimed = false;
       repText = ex.goalProtocols?.muscle_gain?.reps || '8-12 reps';
       restSeconds = (ex.mechanics === 'Compound' ? 90 : 60) + beginnerRestBonus;
-    } else if (trainingMode === 'both') {
-      const isStrengthHalf = idx < Math.ceil(chosenExercises.length / 2);
-      block = isStrengthHalf ? 'strength' : 'conditioning';
-      blockLabel = isStrengthHalf ? 'Block 1 · Strength' : 'Block 2 · Conditioning';
-      if (isStrengthHalf) {
-        isTimed = false;
-        repText = ex.goalProtocols?.strength?.reps || (ex.mechanics === 'Compound' ? '4-6 reps' : '6-8 reps');
-        restSeconds = 120 + beginnerRestBonus;
-      } else {
-        isTimed = true;
-        repText = '45s timed';
-        durationSeconds = 45;
-        restSeconds = difficulty === 'Beginner' ? 35 : 25;
-      }
     } else {
-      // Strength mode
       isTimed = false;
       if (ex.equipment === 'Bodyweight') {
         repText = ex.goalProtocols?.strength?.reps || '6-8 strict reps';
@@ -601,8 +760,6 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
     return {
       order: idx + 1,
       exercise: ex,
-      block,
-      blockLabel,
       customSets: sets,
       customReps: repText,
       isTimed,

@@ -3,8 +3,8 @@
  * Manages live session execution, timed interval countdowns, rest clocks, audio cues, and ARIA updates.
  */
 
-import { formatSeconds, soundFx } from './utils.js';
-import { mountExerciseVisualizer } from './exerciseVisualizer.js';
+import { formatSeconds, soundFx, escapeHtml, calculateEstimatedCalories } from './utils.js';
+import { mountExerciseVisualizer, getExerciseMovementPattern } from './exerciseVisualizer.js';
 
 export class WorkoutPlayer {
   /**
@@ -15,6 +15,8 @@ export class WorkoutPlayer {
    * @param {HTMLElement} options.timerBadgeElement
    * @param {HTMLElement} options.titleElement
    * @param {HTMLElement} options.liveRegionElement
+   * @param {Function} [options.getBodyWeightKg]
+   * @param {number|null} [options.bodyWeightKg]
    * @param {Function} options.onSessionUpdate
    */
   constructor(options) {
@@ -24,6 +26,8 @@ export class WorkoutPlayer {
     this.timerBadgeEl = options.timerBadgeElement;
     this.titleEl = options.titleElement;
     this.liveRegionEl = options.liveRegionElement;
+    this.getBodyWeightKg = typeof options.getBodyWeightKg === 'function' ? options.getBodyWeightKg : null;
+    this.bodyWeightKg = options.bodyWeightKg ?? null;
     this.onSessionUpdate = options.onSessionUpdate || (() => {});
 
     this.routine = null;
@@ -72,9 +76,14 @@ export class WorkoutPlayer {
    */
   close() {
     this._cleanupVisualizer();
-    this.modalEl.classList.add('hidden');
-    document.body.classList.remove('overflow-hidden');
+    if (this.modalEl?.classList) {
+      this.modalEl.classList.add('hidden');
+    }
+    if (typeof document !== 'undefined' && document.body?.classList) {
+      document.body.classList.remove('overflow-hidden');
+    }
     this._clearIntervals();
+    this._announce('');
     this.onSessionUpdate(this.routine);
   }
 
@@ -243,27 +252,76 @@ export class WorkoutPlayer {
     // Finished Phase
     if (this.phase === 'finished') {
       this._cleanupVisualizer();
+      const totalExercises = this.routine.exercises.length;
+      const completedExercises = this.routine.exercises.filter(i => i.completedSets?.some(Boolean)).length;
+      const totalSets = this.routine.exercises.reduce((sum, i) => sum + (i.customSets || 0), 0);
+      const completedSets = this.routine.exercises.reduce(
+        (sum, i) => sum + (i.completedSets?.filter(Boolean).length || 0),
+        0
+      );
+
+      const rawWeight = this.getBodyWeightKg ? this.getBodyWeightKg() : this.bodyWeightKg;
+      const burn = calculateEstimatedCalories({
+        trainingMode: this.routine.trainingMode,
+        weightKg: rawWeight,
+        elapsedSeconds: this.totalSeconds
+      });
+
+      const weightSourceNote = burn.isDefaultWeight
+        ? 'Based on 70 kg default weight'
+        : `Based on ${burn.effectiveWeightKg} kg saved weight`;
+
       this.bodyEl.innerHTML = `
-        <div class="p-8 text-center space-y-4">
+        <div class="p-4 sm:p-6 text-center space-y-5">
           <div class="w-16 h-16 rounded-full bg-lime-400/20 border-2 border-lime-400 flex items-center justify-center text-3xl mx-auto animate-bounce">
             🏆
           </div>
-          <h3 class="text-2xl font-black text-white font-display">Workout Session Complete!</h3>
-          <p class="text-xs text-zinc-400 max-w-sm mx-auto">
-            Outstanding dedication! You finished all scheduled exercises and sets in 
-            <strong class="text-lime-300 font-mono">${formatSeconds(this.totalSeconds)}</strong>.
+          <div class="space-y-1">
+            <h3 class="text-2xl font-black text-white font-display">Workout complete</h3>
+            <p class="text-xs text-zinc-400">
+              Here is how your ${escapeHtml(this.routine.difficulty)} session stacked up.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+            <div class="p-3.5 rounded-2xl bg-[#090a0d] border border-zinc-800 space-y-1">
+              <span class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block font-semibold">Total Time</span>
+              <span id="summaryTotalTime" class="text-xl font-black font-mono text-white tabular-nums block">${formatSeconds(this.totalSeconds)}</span>
+              <span class="text-[11px] text-zinc-400 block">Actual elapsed time</span>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-[#090a0d] border border-zinc-800 space-y-1">
+              <span class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block font-semibold">Completed</span>
+              <span id="summaryCompletedCount" class="text-xl font-black font-mono text-lime-300 tabular-nums block">${completedExercises}/${totalExercises} exercises</span>
+              <span class="text-[11px] text-zinc-400 block">${completedSets}/${totalSets} sets logged</span>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-lime-950/40 border border-lime-400/40 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase font-mono tracking-wider text-lime-300 font-semibold">Calories Burned</span>
+                <span class="px-1.5 py-0.5 rounded bg-lime-400/15 border border-lime-400/40 text-[10px] font-mono font-bold text-lime-300 uppercase">Estimated</span>
+              </div>
+              <span id="summaryCaloriesValue" class="text-xl font-black font-mono text-white tabular-nums block">~${burn.calories} kcal</span>
+              <span id="summaryWeightBasis" class="text-[11px] text-zinc-300 block">${escapeHtml(weightSourceNote)}</span>
+            </div>
+          </div>
+
+          <p class="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+            Estimate based on your weight and how long the session took — your actual burn varies with effort and rest.
           </p>
         </div>
       `;
 
       this.footerEl.innerHTML = `
-        <button type="button" id="btnFinishPlayer" class="w-full py-3.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-xs uppercase tracking-wider transition-all">
-          Return to Workout Summary
+        <button type="button" id="btnFinishPlayer" class="w-full min-h-[48px] py-3.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-xs uppercase tracking-wider transition-all">
+          Return to Workout View
         </button>
       `;
 
-      const btn = document.getElementById('btnFinishPlayer');
-      if (btn) btn.onclick = () => this.close();
+      if (typeof document !== 'undefined') {
+        const btn = document.getElementById('btnFinishPlayer');
+        if (btn) btn.onclick = () => this.close();
+      }
       return;
     }
 
@@ -271,23 +329,23 @@ export class WorkoutPlayer {
     if (this.phase === 'rest') {
       this._cleanupVisualizer();
       this.bodyEl.innerHTML = `
-        <div class="p-8 rounded-3xl bg-lime-950/35 border border-lime-400/40 text-center space-y-4">
+        <div class="p-5 sm:p-8 rounded-3xl bg-lime-950/35 border border-lime-400/40 text-center space-y-4">
           <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lime-950 border border-lime-700 text-lime-300 text-xs font-semibold">
             <span class="w-2 h-2 rounded-full bg-lime-400 animate-ping"></span>
             Rest Interval Active
           </span>
-          <div class="text-6xl font-black font-mono text-white tabular-nums tracking-tight" id="playerCountdownDisplay">
+          <div class="text-5xl sm:text-6xl font-black font-mono text-white tabular-nums tracking-tight" id="playerCountdownDisplay">
             ${formatSeconds(this.secondsRemaining)}
           </div>
           <p class="text-xs text-zinc-400">Catch your breath and prepare for the next set</p>
-          <div class="flex items-center justify-center gap-3 pt-2">
-            <button type="button" id="btnRestMinus15" class="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-mono font-bold transition-colors">
+          <div class="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 pt-2">
+            <button type="button" id="btnRestMinus15" class="min-h-[44px] min-w-[60px] px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-mono font-bold transition-colors">
               -15s
             </button>
-            <button type="button" id="btnRestPlus15" class="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-mono font-bold transition-colors">
+            <button type="button" id="btnRestPlus15" class="min-h-[44px] min-w-[60px] px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-mono font-bold transition-colors">
               +15s
             </button>
-            <button type="button" id="btnSkipRest" class="px-4 py-2 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold text-xs shadow-md shadow-lime-400/20 transition-all">
+            <button type="button" id="btnSkipRest" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold text-xs shadow-md shadow-lime-400/20 transition-all">
               Skip Rest ➔
             </button>
           </div>
@@ -305,15 +363,16 @@ export class WorkoutPlayer {
     this._cleanupVisualizer();
     const item = this.routine.exercises[this.currentExerciseIndex];
     const ex = item.exercise;
+    const patternInfo = getExerciseMovementPattern(ex);
 
     this.bodyEl.innerHTML = `
-      <div class="flex items-center justify-between text-xs text-zinc-400 border-b border-zinc-800/80 pb-2.5">
+      <div class="flex items-center justify-between gap-2 text-xs text-zinc-400 border-b border-zinc-800/80 pb-2.5 flex-wrap">
         <div class="flex items-center gap-2">
           <span>Exercise <strong class="text-white">${this.currentExerciseIndex + 1}</strong> of <strong class="text-white">${this.routine.exercises.length}</strong></span>
           <span class="text-zinc-600">·</span>
           <span class="text-lime-300 font-bold font-mono">Set ${this.currentSetIndex + 1} of ${item.customSets}</span>
         </div>
-        <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#090a0d] border border-zinc-800 text-[11px] font-mono text-lime-400" title="Total active workout session time">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#090a0d] border border-zinc-800 text-[11px] font-mono text-lime-400" title="Total active workout session time">
           <span class="text-zinc-500">Session:</span>
           <span class="font-bold tabular-nums">${formatSeconds(this.totalSeconds)}</span>
         </div>
@@ -325,16 +384,15 @@ export class WorkoutPlayer {
       <div class="p-4 sm:p-5 rounded-2xl bg-[#090a0d]/90 border border-zinc-800 space-y-3">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <div class="flex items-center gap-2 flex-wrap text-[11px] font-mono tracking-wide">
-              <span class="text-lime-400 font-semibold">${ex.movementPattern || ex.mechanics}</span>
-              ${item.blockLabel ? `<span class="text-amber-300 font-bold">· ${item.blockLabel}</span>` : ''}
-              <span class="text-zinc-500 text-[10px]">· ${ex.equipment}</span>
+            <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-mono tracking-wide">
+              <span class="text-lime-400 font-semibold">${escapeHtml(patternInfo.subType || patternInfo.label)}</span>
+              <span class="text-zinc-500 text-[10px]">· ${escapeHtml(ex.equipment)}</span>
             </div>
-            <h3 class="text-base sm:text-lg font-bold text-white truncate">${ex.name}</h3>
+            <h3 class="text-base sm:text-lg font-bold text-white leading-snug break-words">${escapeHtml(ex.name)}</h3>
           </div>
           <div class="p-2 sm:p-2.5 rounded-xl bg-lime-950/70 border border-lime-400/40 text-center shrink-0">
             <span class="text-[10px] uppercase font-mono text-lime-400 block font-semibold">${item.isTimed ? 'Timed' : 'Target'}</span>
-            <span class="text-sm sm:text-base font-black font-mono text-white">${item.customReps}</span>
+            <span class="text-sm sm:text-base font-black font-mono text-white">${escapeHtml(item.customReps)}</span>
           </div>
         </div>
 
@@ -342,8 +400,8 @@ export class WorkoutPlayer {
           <strong class="text-lime-300 block mb-1">Coaching Form Cue${this.routine.difficulty === 'Beginner' ? 's' : ''}:</strong>
           ${
             this.routine.difficulty === 'Beginner' && Array.isArray(ex.coachingCues) && ex.coachingCues.length > 1
-              ? ex.coachingCues.slice(0, 3).join(' · ')
-              : ex.coachingCues[0] || 'Maintain smooth tempo and full range of motion.'
+              ? escapeHtml(ex.coachingCues.slice(0, 3).join(' · '))
+              : escapeHtml(ex.coachingCues[0] || 'Maintain smooth tempo and full range of motion.')
           }
         </div>
 
@@ -357,7 +415,7 @@ export class WorkoutPlayer {
                 ${formatSeconds(this.secondsRemaining)}
               </span>
             </div>
-            <button type="button" id="btnResetTimer" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300 transition-colors">
+            <button type="button" id="btnResetTimer" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-300 transition-colors">
               Reset Interval
             </button>
           </div>
@@ -384,17 +442,17 @@ export class WorkoutPlayer {
     const isLastEx = this.currentExerciseIndex === this.routine.exercises.length - 1;
 
     this.footerEl.innerHTML = `
-      <button type="button" id="btnPrevEx" class="py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition-colors ${
+      <button type="button" id="btnPrevEx" class="min-h-[48px] py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition-colors ${
         isFirstEx ? 'opacity-30 pointer-events-none' : ''
       }">
         Previous
       </button>
 
-      <button type="button" id="btnCompleteSet" class="flex-1 py-3 px-4 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-xs uppercase tracking-wider shadow-lg shadow-lime-400/20 transition-all active:scale-[0.98]">
+      <button type="button" id="btnCompleteSet" class="flex-1 min-h-[48px] py-3 px-4 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-lime-400/20 transition-all active:scale-[0.98]">
         Complete Set ✓
       </button>
 
-      <button type="button" id="btnSkipEx" class="py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition-colors ${
+      <button type="button" id="btnSkipEx" class="min-h-[48px] py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition-colors ${
         isLastEx ? 'opacity-30 pointer-events-none' : ''
       }">
         Skip Ex

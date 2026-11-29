@@ -22,7 +22,8 @@ const KEY_SUFFIXES = ['preferences.v1', 'activeRoutine.v1', 'workoutHistory.v1']
 export const DEFAULT_PREFERENCES = {
   durationMinutes: 45,
   trainingMode: 'strength',
-  difficulty: 'Intermediate',
+  difficulty: 'Experienced',
+  bodyWeightKg: null,
   selectedMuscles: [],
   selectedEquipment: ['Bodyweight', 'Pull-Up Bar', 'Dumbbell', 'Barbell', 'Cable', 'Machine'],
   unit: 'lbs'
@@ -148,19 +149,69 @@ export class StorageManager {
   }
 
   /**
+   * Normalizes and migrates deprecated mode/level names and validates bodyWeightKg.
+   * @private
+   */
+  _normalizePreferences(merged, storedRaw) {
+    let migrated = false;
+
+    const rawMode = String(merged.trainingMode || '').trim().toLowerCase();
+    const modeMap = {
+      strength: 'strength',
+      muscle_gain: 'muscle_gain',
+      fat_loss: 'fat_loss',
+      cardio: 'cardio',
+      endurance: 'fat_loss',
+      both: 'strength',
+      'both (hybrid)': 'strength',
+      hybrid: 'strength'
+    };
+    const nextMode = modeMap[rawMode] || 'strength';
+    if (merged.trainingMode !== nextMode) {
+      merged.trainingMode = nextMode;
+      if (storedRaw && Object.prototype.hasOwnProperty.call(storedRaw, 'trainingMode')) migrated = true;
+    }
+
+    const rawDiff = String(merged.difficulty || '').trim().toLowerCase();
+    let nextDiff = 'Experienced';
+    if (rawDiff === 'beginner') nextDiff = 'Beginner';
+    else if (rawDiff === 'experienced' || rawDiff === 'intermediate' || rawDiff === 'advanced') nextDiff = 'Experienced';
+    if (merged.difficulty !== nextDiff) {
+      merged.difficulty = nextDiff;
+      if (storedRaw && Object.prototype.hasOwnProperty.call(storedRaw, 'difficulty')) migrated = true;
+    }
+
+    if (merged.bodyWeightKg !== null && merged.bodyWeightKg !== undefined && merged.bodyWeightKg !== '') {
+      const parsed = typeof merged.bodyWeightKg === 'number' ? merged.bodyWeightKg : parseFloat(merged.bodyWeightKg);
+      merged.bodyWeightKg = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    } else {
+      merged.bodyWeightKg = null;
+    }
+
+    return { normalized: merged, migrated };
+  }
+
+  /**
    * Retrieves stored user preferences merged with safe defaults.
+   * Automatically migrates removed modes/levels without losing other saved fields.
    * @returns {typeof DEFAULT_PREFERENCES}
    */
   getPreferences() {
     const stored = this.getItem(STORAGE_KEYS.PREFERENCES_V1, {});
-    const merged = { ...DEFAULT_PREFERENCES, ...(stored && typeof stored === 'object' ? stored : {}) };
+    const storedObj = stored && typeof stored === 'object' ? stored : {};
+    const merged = { ...DEFAULT_PREFERENCES, ...storedObj };
     if (!Array.isArray(merged.selectedEquipment) || merged.selectedEquipment.length === 0) {
       merged.selectedEquipment = [...DEFAULT_PREFERENCES.selectedEquipment];
     }
     if (!Array.isArray(merged.selectedMuscles)) {
       merged.selectedMuscles = [];
     }
-    return merged;
+
+    const { normalized, migrated } = this._normalizePreferences(merged, storedObj);
+    if (migrated) {
+      this.setItem(STORAGE_KEYS.PREFERENCES_V1, normalized);
+    }
+    return normalized;
   }
 
   /**
@@ -170,8 +221,8 @@ export class StorageManager {
    */
   savePreferences(prefs) {
     const current = this.getPreferences();
-    const updated = { ...current, ...prefs };
-    return this.setItem(STORAGE_KEYS.PREFERENCES_V1, updated);
+    const { normalized } = this._normalizePreferences({ ...current, ...prefs }, prefs);
+    return this.setItem(STORAGE_KEYS.PREFERENCES_V1, normalized);
   }
 
   /**

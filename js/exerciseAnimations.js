@@ -1,6 +1,6 @@
 /**
  * Knewbie Per-Exercise Skeletal Animation Definitions & Parametric SVG Pose Engine
- * Every exercise in the 169-exercise catalog maps to its own distinct joint keyframes
+ * Every exercise in the 185-exercise catalog maps to its own distinct joint keyframes
  * (setup, stretch, lockout, plus optional alternating unilateral poses), implement props,
  * muscle tension regions, visual cues, and tempo timing.
  */
@@ -31,27 +31,35 @@ function pose(joints) {
  * @param {string} [mode]
  */
 export function parseTempoTiming(tempoStr = '3-1-1', mode = 'strength') {
-  const speedBoost = mode === 'cardio' || mode === 'fat_loss' ? 0.72 : mode === 'endurance' ? 0.85 : 1.0;
+  const speedBoost = mode === 'cardio' || mode === 'fat_loss' ? 0.72 : 1.0;
+  const normalized = String(tempoStr || '3-1-1').trim();
 
-  if (tempoStr === 'Isometric') {
+  if (/^isometric/i.test(normalized)) {
+    const secMatch = normalized.match(/(\d+(?:\.\d+)?)\s*s/i);
+    const holdSeconds = secMatch ? parseFloat(secMatch[1]) : 30;
+    const scale = Math.max(0.75, Math.min(1.6, holdSeconds / 30));
+    const eccentricMs = Math.round(700 * scale);
+    const holdBottomMs = Math.round(1300 * scale);
+    const concentricMs = Math.round(700 * scale);
+    const holdTopMs = Math.round(450 * scale);
     return {
       isIsometric: true,
-      eccentricMs: 800,
-      holdBottomMs: 1200,
-      concentricMs: 800,
-      holdTopMs: 400,
-      totalMs: 3200,
-      label: 'Isometric Brace'
+      eccentricMs,
+      holdBottomMs,
+      concentricMs,
+      holdTopMs,
+      totalMs: eccentricMs + holdBottomMs + concentricMs + holdTopMs,
+      label: secMatch ? normalized : 'Isometric Brace'
     };
   }
 
-  const parts = String(tempoStr).split('-').map(n => parseFloat(n));
-  if (parts.length === 3 && parts.every(n => !Number.isNaN(n))) {
-    const [ecc, pauseB, conc] = parts;
-    const eccentricMs = Math.max(350, Math.round(ecc * 1000 * speedBoost));
-    const holdBottomMs = Math.max(120, Math.round(pauseB * 900 * speedBoost));
-    const concentricMs = Math.max(350, Math.round(conc * 1000 * speedBoost));
-    const holdTopMs = Math.max(200, Math.round(350 * speedBoost));
+  const parts = normalized.split('-').map(n => parseFloat(n));
+  if ((parts.length === 3 || parts.length === 4) && parts.every(n => !Number.isNaN(n))) {
+    const [ecc, pauseB, conc, pauseT = 0.35] = parts;
+    const eccentricMs = Math.max(250, Math.round(ecc * 1000 * speedBoost));
+    const holdBottomMs = Math.max(80, Math.round(pauseB * 900 * speedBoost));
+    const concentricMs = Math.max(250, Math.round(conc * 1000 * speedBoost));
+    const holdTopMs = Math.max(150, Math.round(pauseT * 900 * speedBoost));
     return {
       isIsometric: false,
       eccentricMs,
@@ -59,7 +67,7 @@ export function parseTempoTiming(tempoStr = '3-1-1', mode = 'strength') {
       concentricMs,
       holdTopMs,
       totalMs: eccentricMs + holdBottomMs + concentricMs + holdTopMs,
-      label: `${tempoStr} Tempo`
+      label: `${normalized} Tempo`
     };
   }
 
@@ -70,7 +78,7 @@ export function parseTempoTiming(tempoStr = '3-1-1', mode = 'strength') {
     concentricMs: 1200,
     holdTopMs: 400,
     totalMs: 4800,
-    label: `${tempoStr || '3-1-1'} Tempo`
+    label: `${normalized || '3-1-1'} Tempo`
   };
 }
 
@@ -2386,6 +2394,483 @@ export const EXERCISE_ANIMATION_SPECS = {
       hipL: [182, 110], hipR: [190, 110],
       kneeL: [198, 136], kneeR: [204, 136],
       ankleL: [222, 160], ankleR: [226, 160]
+    })
+  },
+
+  // 17. EXPANDED BODYWEIGHT, INTERMEDIATE BICEPS & ADVANCED COVERAGE
+  'incline-wall-pushup': {
+    view: 'side-elevated-bench',
+    prop: 'wall_mat',
+    handSpread: 20,
+    elbowAngleDeg: 40,
+    setup: pose({
+      head: [130, 56], neck: [136, 68],
+      shoulderL: [142, 74], shoulderR: [146, 76],
+      elbowL: [116, 80], elbowR: [120, 82],
+      wristL: [92, 84], wristR: [96, 86],
+      hipL: [164, 118], hipR: [168, 120],
+      kneeL: [182, 142], kneeR: [186, 144],
+      ankleL: [202, 164], ankleR: [206, 164]
+    }),
+    stretch: pose({
+      head: [108, 62], neck: [116, 74],
+      shoulderL: [122, 80], shoulderR: [126, 82],
+      elbowL: [126, 102], elbowR: [130, 104],
+      wristL: [92, 84], wristR: [96, 86],
+      hipL: [152, 122], hipR: [156, 124],
+      kneeL: [176, 144], kneeR: [180, 146],
+      ankleL: [202, 164], ankleR: [206, 164]
+    }),
+    lockout: pose({
+      head: [134, 54], neck: [140, 66],
+      shoulderL: [146, 72], shoulderR: [150, 74],
+      elbowL: [118, 78], elbowR: [122, 80],
+      wristL: [92, 84], wristR: [96, 86],
+      hipL: [168, 116], hipR: [172, 118],
+      kneeL: [184, 140], kneeR: [188, 142],
+      ankleL: [202, 164], ankleR: [206, 164]
+    })
+  },
+  'scapular-wall-pushup': buildPushupAnim({ handSpread: 24, elbowOut: 6, footElev: 0, mode: 'front-angle' }),
+  'towel-floor-lat-pulldown': {
+    view: 'side-floor',
+    prop: 'towel',
+    setup: pose({
+      head: [114, 140], neck: [128, 146],
+      shoulderL: [136, 148], shoulderR: [140, 150],
+      elbowL: [98, 144], elbowR: [102, 146],
+      wristL: [68, 142], wristR: [72, 144],
+      hipL: [182, 156], hipR: [186, 156],
+      kneeL: [212, 156], kneeR: [216, 156],
+      ankleL: [244, 156], ankleR: [248, 156]
+    }),
+    stretch: pose({
+      head: [114, 142], neck: [128, 148],
+      shoulderL: [136, 150], shoulderR: [140, 152],
+      elbowL: [94, 142], elbowR: [98, 144],
+      wristL: [62, 140], wristR: [66, 142],
+      hipL: [182, 156], hipR: [186, 156],
+      kneeL: [212, 156], kneeR: [216, 156],
+      ankleL: [244, 156], ankleR: [248, 156]
+    }),
+    lockout: pose({
+      head: [110, 126], neck: [124, 134],
+      shoulderL: [132, 136], shoulderR: [136, 138],
+      elbowL: [152, 126], elbowR: [156, 128],
+      wristL: [130, 118], wristR: [134, 120],
+      hipL: [182, 156], hipR: [186, 156],
+      kneeL: [212, 156], kneeR: [216, 156],
+      ankleL: [244, 156], ankleR: [248, 156]
+    })
+  },
+  'prone-snow-angel-pull': {
+    view: 'side-floor',
+    prop: 'floor_mat',
+    setup: pose({
+      head: [112, 142], neck: [126, 148],
+      shoulderL: [136, 150], shoulderR: [140, 152],
+      elbowL: [106, 146], elbowR: [110, 148],
+      wristL: [78, 144], wristR: [82, 146],
+      hipL: [182, 156], hipR: [186, 156],
+      kneeL: [214, 156], kneeR: [218, 156],
+      ankleL: [246, 156], ankleR: [250, 156]
+    }),
+    stretch: pose({
+      head: [112, 144], neck: [126, 150],
+      shoulderL: [136, 152], shoulderR: [140, 154],
+      elbowL: [104, 140], elbowR: [108, 142],
+      wristL: [74, 134], wristR: [78, 136],
+      hipL: [182, 156], hipR: [186, 156],
+      kneeL: [214, 156], kneeR: [218, 156],
+      ankleL: [246, 156], ankleR: [250, 156]
+    }),
+    lockout: pose({
+      head: [108, 128], neck: [122, 136],
+      shoulderL: [132, 138], shoulderR: [136, 140],
+      elbowL: [158, 136], elbowR: [162, 138],
+      wristL: [184, 138], wristR: [188, 140],
+      hipL: [182, 156], hipR: [186, 156],
+      kneeL: [214, 154], kneeR: [218, 154],
+      ankleL: [246, 152], ankleR: [250, 152]
+    })
+  },
+  'isometric-towel-row-bw': buildRowAnim({ prop: 'towel', seated: false, torsoAngle: 32 }),
+  'reverse-lunge-bw': {
+    view: 'side-standing',
+    prop: 'none',
+    isUnilateral: true,
+    setup: pose({
+      head: [158, 42], neck: [158, 56],
+      shoulderL: [154, 66], shoulderR: [162, 66],
+      elbowL: [150, 92], elbowR: [166, 92],
+      wristL: [154, 114], wristR: [168, 114],
+      hipL: [156, 108], hipR: [162, 108],
+      kneeL: [156, 136], kneeR: [162, 136],
+      ankleL: [156, 164], ankleR: [162, 164]
+    }),
+    stretch: pose({
+      head: [154, 64], neck: [154, 78],
+      shoulderL: [150, 88], shoulderR: [158, 88],
+      elbowL: [144, 110], elbowR: [166, 110],
+      wristL: [148, 124], wristR: [170, 124],
+      hipL: [156, 128], hipR: [162, 128],
+      kneeL: [122, 128], kneeR: [184, 152],
+      ankleL: [122, 164], ankleR: [204, 160]
+    }),
+    lockout: pose({
+      head: [158, 40], neck: [158, 54],
+      shoulderL: [154, 64], shoulderR: [162, 64],
+      elbowL: [150, 90], elbowR: [166, 90],
+      wristL: [154, 112], wristR: [168, 112],
+      hipL: [156, 106], hipR: [162, 106],
+      kneeL: [156, 135], kneeR: [162, 135],
+      ankleL: [156, 164], ankleR: [162, 164]
+    })
+  },
+  'split-squat-bw': {
+    view: 'side-standing',
+    prop: 'none',
+    setup: pose({
+      head: [156, 46], neck: [156, 60],
+      shoulderL: [152, 70], shoulderR: [160, 70],
+      elbowL: [146, 94], elbowR: [166, 94],
+      wristL: [152, 114], wristR: [170, 114],
+      hipL: [154, 112], hipR: [160, 112],
+      kneeL: [128, 138], kneeR: [182, 140],
+      ankleL: [124, 164], ankleR: [196, 162]
+    }),
+    stretch: pose({
+      head: [156, 70], neck: [156, 84],
+      shoulderL: [152, 92], shoulderR: [160, 92],
+      elbowL: [146, 116], elbowR: [166, 116],
+      wristL: [154, 128], wristR: [172, 128],
+      hipL: [154, 134], hipR: [160, 134],
+      kneeL: [124, 132], kneeR: [182, 156],
+      ankleL: [124, 164], ankleR: [198, 162]
+    }),
+    lockout: pose({
+      head: [156, 44], neck: [156, 58],
+      shoulderL: [152, 68], shoulderR: [160, 68],
+      elbowL: [146, 92], elbowR: [166, 92],
+      wristL: [152, 112], wristR: [170, 112],
+      hipL: [154, 110], hipR: [160, 110],
+      kneeL: [128, 136], kneeR: [182, 138],
+      ankleL: [124, 164], ankleR: [196, 162]
+    })
+  },
+  'cossack-squat-bw': buildSquatAnim({ depthY: 42, stanceHalfWidth: 38, prop: 'none' }),
+  'hindu-dive-bomber-pushup': {
+    view: 'side-floor',
+    prop: 'floor_mat',
+    setup: pose({
+      head: [120, 110], neck: [130, 102],
+      shoulderL: [134, 108], shoulderR: [138, 110],
+      elbowL: [118, 134], elbowR: [122, 136],
+      wristL: [104, 160], wristR: [110, 160],
+      hipL: [162, 74], hipR: [166, 76],
+      kneeL: [194, 118], kneeR: [198, 120],
+      ankleL: [226, 160], ankleR: [230, 160]
+    }),
+    stretch: pose({
+      head: [82, 136], neck: [96, 142],
+      shoulderL: [104, 144], shoulderR: [108, 146],
+      elbowL: [88, 150], elbowR: [94, 152],
+      wristL: [104, 160], wristR: [110, 160],
+      hipL: [162, 146], hipR: [166, 148],
+      kneeL: [194, 154], kneeR: [198, 154],
+      ankleL: [226, 160], ankleR: [230, 160]
+    }),
+    lockout: pose({
+      head: [86, 78], neck: [98, 92],
+      shoulderL: [104, 100], shoulderR: [108, 102],
+      elbowL: [104, 130], elbowR: [108, 132],
+      wristL: [104, 160], wristR: [110, 160],
+      hipL: [162, 136], hipR: [166, 138],
+      kneeL: [194, 148], kneeR: [198, 150],
+      ankleL: [226, 160], ankleR: [230, 160]
+    })
+  },
+  'barbell-drag-curl': {
+    view: 'side-standing',
+    prop: 'barbell',
+    setup: pose({
+      head: [152, 44], neck: [152, 58],
+      shoulderL: [150, 68], shoulderR: [154, 68],
+      elbowL: [148, 96], elbowR: [152, 96],
+      wristL: [162, 122], wristR: [166, 122],
+      hipL: [150, 110], hipR: [156, 110],
+      kneeL: [148, 138], kneeR: [154, 138],
+      ankleL: [146, 164], ankleR: [152, 164]
+    }),
+    stretch: pose({
+      head: [152, 44], neck: [152, 58],
+      shoulderL: [150, 68], shoulderR: [154, 68],
+      elbowL: [146, 98], elbowR: [150, 98],
+      wristL: [164, 126], wristR: [168, 126],
+      hipL: [150, 110], hipR: [156, 110],
+      kneeL: [148, 138], kneeR: [154, 138],
+      ankleL: [146, 164], ankleR: [152, 164]
+    }),
+    lockout: pose({
+      head: [152, 44], neck: [152, 58],
+      shoulderL: [150, 68], shoulderR: [154, 68],
+      elbowL: [128, 86], elbowR: [132, 86],
+      wristL: [160, 88], wristR: [164, 88],
+      hipL: [150, 110], hipR: [156, 110],
+      kneeL: [148, 138], kneeR: [154, 138],
+      ankleL: [146, 164], ankleR: [152, 164]
+    })
+  },
+  'dumbbell-spider-curl': {
+    view: 'side-bench',
+    prop: 'dumbbells_bench',
+    benchAngle: 35,
+    setup: pose({
+      head: [194, 62], neck: [182, 72],
+      shoulderL: [176, 78], shoulderR: [180, 80],
+      elbowL: [182, 106], elbowR: [186, 108],
+      wristL: [188, 132], wristR: [192, 134],
+      hipL: [138, 116], hipR: [142, 116],
+      kneeL: [120, 142], kneeR: [126, 142],
+      ankleL: [108, 164], ankleR: [114, 164]
+    }),
+    stretch: pose({
+      head: [194, 62], neck: [182, 72],
+      shoulderL: [176, 78], shoulderR: [180, 80],
+      elbowL: [182, 108], elbowR: [186, 110],
+      wristL: [186, 138], wristR: [190, 140],
+      hipL: [138, 116], hipR: [142, 116],
+      kneeL: [120, 142], kneeR: [126, 142],
+      ankleL: [108, 164], ankleR: [114, 164]
+    }),
+    lockout: pose({
+      head: [194, 62], neck: [182, 72],
+      shoulderL: [176, 78], shoulderR: [180, 80],
+      elbowL: [182, 104], elbowR: [186, 106],
+      wristL: [204, 82], wristR: [208, 84],
+      hipL: [138, 116], hipR: [142, 116],
+      kneeL: [120, 142], kneeR: [126, 142],
+      ankleL: [108, 164], ankleR: [114, 164]
+    })
+  },
+  'cable-high-pulley-curl': {
+    view: 'front-standing',
+    prop: 'cable_fly',
+    setup: pose({
+      head: [160, 44], neck: [160, 58],
+      shoulderL: [142, 66], shoulderR: [178, 66],
+      elbowL: [114, 66], elbowR: [206, 66],
+      wristL: [88, 62], wristR: [232, 62],
+      hipL: [150, 110], hipR: [170, 110],
+      kneeL: [148, 138], kneeR: [172, 138],
+      ankleL: [146, 164], ankleR: [174, 164]
+    }),
+    stretch: pose({
+      head: [160, 44], neck: [160, 58],
+      shoulderL: [142, 66], shoulderR: [178, 66],
+      elbowL: [112, 66], elbowR: [208, 66],
+      wristL: [84, 64], wristR: [236, 64],
+      hipL: [150, 110], hipR: [170, 110],
+      kneeL: [148, 138], kneeR: [172, 138],
+      ankleL: [146, 164], ankleR: [174, 164]
+    }),
+    lockout: pose({
+      head: [160, 44], neck: [160, 58],
+      shoulderL: [142, 66], shoulderR: [178, 66],
+      elbowL: [114, 64], elbowR: [206, 64],
+      wristL: [132, 46], wristR: [188, 46],
+      hipL: [150, 110], hipR: [170, 110],
+      kneeL: [148, 138], kneeR: [172, 138],
+      ankleL: [146, 164], ankleR: [174, 164]
+    })
+  },
+  'dumbbell-seal-row': buildRowAnim({ prop: 'dumbbells_bench', seated: false, torsoAngle: 4 }),
+  'dumbbell-push-press': buildOverheadPressAnim({ prop: 'dumbbells', seated: false, wideGrip: 26 }),
+  'machine-plate-loaded-chest-press': {
+    view: 'side-machine',
+    prop: 'machine_chest',
+    setup: pose({
+      head: [132, 54], neck: [132, 68],
+      shoulderL: [130, 76], shoulderR: [134, 78],
+      elbowL: [122, 92], elbowR: [126, 94],
+      wristL: [148, 84], wristR: [152, 86],
+      hipL: [134, 118], hipR: [140, 118],
+      kneeL: [168, 126], kneeR: [172, 126],
+      ankleL: [170, 162], ankleR: [174, 162]
+    }),
+    stretch: pose({
+      head: [132, 54], neck: [132, 68],
+      shoulderL: [130, 76], shoulderR: [134, 78],
+      elbowL: [112, 94], elbowR: [116, 96],
+      wristL: [138, 86], wristR: [142, 88],
+      hipL: [134, 118], hipR: [140, 118],
+      kneeL: [168, 126], kneeR: [172, 126],
+      ankleL: [170, 162], ankleR: [174, 162]
+    }),
+    lockout: pose({
+      head: [132, 54], neck: [132, 68],
+      shoulderL: [130, 76], shoulderR: [134, 78],
+      elbowL: [158, 74], elbowR: [162, 76],
+      wristL: [186, 70], wristR: [190, 72],
+      hipL: [134, 118], hipR: [140, 118],
+      kneeL: [168, 126], kneeR: [172, 126],
+      ankleL: [170, 162], ankleR: [174, 162]
+    })
+  },
+  'machine-plate-loaded-row': {
+    view: 'side-machine',
+    prop: 'machine_row',
+    setup: pose({
+      head: [174, 52], neck: [170, 66],
+      shoulderL: [166, 76], shoulderR: [170, 78],
+      elbowL: [140, 82], elbowR: [144, 84],
+      wristL: [114, 82], wristR: [118, 84],
+      hipL: [172, 118], hipR: [178, 118],
+      kneeL: [142, 130], kneeR: [146, 130],
+      ankleL: [142, 162], ankleR: [146, 162]
+    }),
+    stretch: pose({
+      head: [170, 54], neck: [168, 68],
+      shoulderL: [162, 78], shoulderR: [166, 80],
+      elbowL: [134, 84], elbowR: [138, 86],
+      wristL: [106, 84], wristR: [110, 86],
+      hipL: [172, 118], hipR: [178, 118],
+      kneeL: [142, 130], kneeR: [146, 130],
+      ankleL: [142, 162], ankleR: [146, 162]
+    }),
+    lockout: pose({
+      head: [176, 50], neck: [172, 64],
+      shoulderL: [170, 74], shoulderR: [174, 76],
+      elbowL: [194, 86], elbowR: [198, 88],
+      wristL: [168, 88], wristR: [172, 90],
+      hipL: [172, 118], hipR: [178, 118],
+      kneeL: [142, 130], kneeR: [146, 130],
+      ankleL: [142, 162], ankleR: [146, 162]
+    })
+  },
+  'dumbbell-reverse-curl': {
+    view: 'front-standing',
+    prop: 'dumbbells',
+    gripType: 'pronated',
+    setup: pose({
+      head: [160, 44], neck: [160, 58],
+      shoulderL: [142, 68], shoulderR: [178, 68],
+      elbowL: [134, 94], elbowR: [186, 94],
+      wristL: [132, 122], wristR: [188, 122],
+      hipL: [152, 110], hipR: [168, 110],
+      kneeL: [150, 138], kneeR: [170, 138],
+      ankleL: [148, 164], ankleR: [172, 164]
+    }),
+    stretch: pose({
+      head: [160, 44], neck: [160, 58],
+      shoulderL: [142, 68], shoulderR: [178, 68],
+      elbowL: [134, 96], elbowR: [186, 96],
+      wristL: [130, 126], wristR: [190, 126],
+      hipL: [152, 110], hipR: [168, 110],
+      kneeL: [150, 138], kneeR: [170, 138],
+      ankleL: [148, 164], ankleR: [172, 164]
+    }),
+    lockout: pose({
+      head: [160, 44], neck: [160, 58],
+      shoulderL: [142, 68], shoulderR: [178, 68],
+      elbowL: [132, 92], elbowR: [188, 92],
+      wristL: [136, 65], wristR: [184, 65],
+      hipL: [152, 110], hipR: [168, 110],
+      kneeL: [150, 138], kneeR: [170, 138],
+      ankleL: [148, 164], ankleR: [172, 164]
+    })
+  },
+  'dumbbell-side-bend': {
+    view: 'front-standing',
+    prop: 'single_dumbbell_side',
+    setup: pose({
+      head: [160, 44], neck: [160, 58],
+      shoulderL: [142, 68], shoulderR: [178, 68],
+      elbowL: [136, 96], elbowR: [184, 92],
+      wristL: [134, 124], wristR: [182, 72],
+      hipL: [150, 110], hipR: [170, 110],
+      kneeL: [148, 138], kneeR: [172, 138],
+      ankleL: [148, 164], ankleR: [172, 164]
+    }),
+    stretch: pose({
+      head: [146, 50], neck: [150, 64],
+      shoulderL: [134, 78], shoulderR: [172, 68],
+      elbowL: [128, 108], elbowR: [178, 86],
+      wristL: [124, 138], wristR: [176, 68],
+      hipL: [152, 110], hipR: [172, 110],
+      kneeL: [148, 138], kneeR: [172, 138],
+      ankleL: [148, 164], ankleR: [172, 164]
+    }),
+    lockout: pose({
+      head: [164, 44], neck: [162, 58],
+      shoulderL: [144, 66], shoulderR: [180, 70],
+      elbowL: [138, 94], elbowR: [186, 94],
+      wristL: [136, 120], wristR: [184, 74],
+      hipL: [150, 110], hipR: [170, 110],
+      kneeL: [148, 138], kneeR: [172, 138],
+      ankleL: [148, 164], ankleR: [172, 164]
+    })
+  },
+  'dumbbell-explosive-calf-raise': {
+    view: 'side-standing',
+    prop: 'single_dumbbell_side',
+    setup: pose({
+      head: [154, 44], neck: [154, 58],
+      shoulderL: [150, 68], shoulderR: [158, 68],
+      elbowL: [148, 96], elbowR: [158, 96],
+      wristL: [148, 122], wristR: [158, 122],
+      hipL: [150, 110], hipR: [158, 110],
+      kneeL: [150, 138], kneeR: [164, 138],
+      ankleL: [148, 164], ankleR: [172, 152]
+    }),
+    stretch: pose({
+      head: [154, 50], neck: [154, 64],
+      shoulderL: [150, 74], shoulderR: [158, 74],
+      elbowL: [148, 102], elbowR: [158, 102],
+      wristL: [148, 128], wristR: [158, 128],
+      hipL: [150, 116], hipR: [158, 116],
+      kneeL: [150, 144], kneeR: [164, 142],
+      ankleL: [148, 170], ankleR: [172, 156]
+    }),
+    lockout: pose({
+      head: [154, 34], neck: [154, 48],
+      shoulderL: [150, 58], shoulderR: [158, 58],
+      elbowL: [148, 86], elbowR: [158, 86],
+      wristL: [148, 112], wristR: [158, 112],
+      hipL: [150, 100], hipR: [158, 100],
+      kneeL: [150, 128], kneeR: [164, 130],
+      ankleL: [148, 154], ankleR: [172, 144]
+    })
+  },
+  'prone-cobra-bw': {
+    view: 'side-floor',
+    prop: 'floor_mat',
+    setup: pose({
+      head: [112, 146], neck: [126, 152],
+      shoulderL: [136, 152], shoulderR: [140, 154],
+      elbowL: [152, 152], elbowR: [156, 154],
+      wristL: [172, 154], wristR: [176, 156],
+      hipL: [182, 154], hipR: [186, 154],
+      kneeL: [214, 156], kneeR: [218, 156],
+      ankleL: [246, 158], ankleR: [250, 158]
+    }),
+    stretch: pose({
+      head: [112, 148], neck: [126, 154],
+      shoulderL: [136, 154], shoulderR: [140, 156],
+      elbowL: [152, 154], elbowR: [156, 156],
+      wristL: [172, 156], wristR: [176, 158],
+      hipL: [182, 154], hipR: [186, 154],
+      kneeL: [214, 156], kneeR: [218, 156],
+      ankleL: [246, 158], ankleR: [250, 158]
+    }),
+    lockout: pose({
+      head: [110, 126], neck: [124, 136],
+      shoulderL: [134, 138], shoulderR: [138, 140],
+      elbowL: [156, 134], elbowR: [160, 136],
+      wristL: [178, 136], wristR: [182, 138],
+      hipL: [182, 154], hipR: [186, 154],
+      kneeL: [214, 156], kneeR: [218, 156],
+      ankleL: [246, 158], ankleR: [250, 158]
     })
   }
 };

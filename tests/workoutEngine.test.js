@@ -38,7 +38,7 @@ describe('Workout Engine - Routine Generation', () => {
       durationMinutes: 45,
       selectedMuscles: [],
       selectedEquipment: ['Bodyweight', 'Dumbbell', 'Barbell', 'Cable', 'Machine'],
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'strength'
     });
 
@@ -82,7 +82,7 @@ describe('Workout Engine - Routine Generation', () => {
       durationMinutes: 60,
       selectedMuscles: ['chest', 'triceps', 'shoulders'],
       selectedEquipment: ['Bodyweight', 'Dumbbell', 'Barbell', 'Cable'],
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'strength'
     });
 
@@ -96,7 +96,7 @@ describe('Workout Engine - Routine Generation', () => {
       durationMinutes: 45,
       selectedMuscles: ['chest', 'triceps'],
       selectedEquipment: ['Bodyweight', 'Dumbbell', 'Barbell'],
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'strength'
     });
 
@@ -119,20 +119,36 @@ describe('Workout Engine - Routine Generation', () => {
     });
   });
 
-  it('configures timed minutes for bodyweight in endurance and cardio modes', () => {
-    const enduranceRoutine = generateWorkout({
+  it('configures timed minutes in cardio and timed circuits in fat_loss mode', () => {
+    const cardioRoutine = generateWorkout({
       durationMinutes: 30,
-      selectedMuscles: ['chest'],
+      selectedMuscles: [],
       selectedEquipment: ['Bodyweight'],
       difficulty: 'Beginner',
-      trainingMode: 'endurance'
+      trainingMode: 'cardio'
     });
 
-    const bodyweightItem = enduranceRoutine.exercises.find(i => i.exercise.equipment === 'Bodyweight');
-    expect(bodyweightItem).toBeDefined();
-    expect(bodyweightItem.isTimed).toBe(true);
-    expect(bodyweightItem.durationSeconds).toBe(60);
-    expect(bodyweightItem.customReps).toContain('min');
+    cardioRoutine.exercises.forEach(item => {
+      expect(item.isTimed).toBe(true);
+      expect(item.durationSeconds).toBe(60);
+      expect(item.customReps).toContain('min');
+      expect(item.customRestSeconds).toBe(25);
+    });
+
+    const fatLossRoutine = generateWorkout({
+      durationMinutes: 30,
+      selectedMuscles: [],
+      selectedEquipment: ['Bodyweight', 'Dumbbell'],
+      difficulty: 'Experienced',
+      trainingMode: 'fat_loss'
+    });
+
+    fatLossRoutine.exercises.forEach(item => {
+      expect(item.isTimed).toBe(true);
+      expect(item.durationSeconds).toBe(40);
+      expect(item.customSets).toBe(4);
+      expect(item.customRestSeconds).toBe(20);
+    });
   });
 
   it('prescribes target reps in strength mode', () => {
@@ -140,7 +156,7 @@ describe('Workout Engine - Routine Generation', () => {
       durationMinutes: 30,
       selectedMuscles: ['chest'],
       selectedEquipment: ['Barbell', 'Dumbbell'],
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'strength'
     });
 
@@ -150,27 +166,9 @@ describe('Workout Engine - Routine Generation', () => {
       expect(item.customRestSeconds).toBeGreaterThanOrEqual(75);
     });
   });
-
-  it('configures hybrid mode with strength in first half and endurance in second half', () => {
-    const hybridRoutine = generateWorkout({
-      durationMinutes: 45, // 6 exercises
-      selectedMuscles: ['quadriceps', 'glutes', 'abs'],
-      selectedEquipment: ['Bodyweight'],
-      difficulty: 'Beginner',
-      trainingMode: 'both'
-    });
-
-    // First half strength
-    expect(hybridRoutine.exercises[0].isTimed).toBe(false);
-    expect(hybridRoutine.exercises[0].block).toBe('strength');
-    // Second half conditioning
-    const lastIdx = hybridRoutine.exercises.length - 1;
-    expect(hybridRoutine.exercises[lastIdx].isTimed).toBe(true);
-    expect(hybridRoutine.exercises[lastIdx].block).toBe('conditioning');
-  });
 });
 
-describe('FIX 1–6 & Acceptance Criteria Verification', () => {
+describe('Catalog & Binary Experience Level Guarantees', () => {
   const FULL_GYM = ['Bodyweight', 'Pull-Up Bar', 'Dumbbell', 'Barbell', 'Cable', 'Machine'];
 
   it('Library Requirement: >= 150 exercises and >= 8 primary exercises for each of the 15 muscle groups with full metadata', () => {
@@ -209,12 +207,12 @@ describe('FIX 1–6 & Acceptance Criteria Verification', () => {
     });
   });
 
-  it('Acceptance Test 1: Variety & Regeneration — consecutive identical configs share <= 2 of 6 exercises with zero duplicates', () => {
+  it('Variety & Regeneration — consecutive identical configs share <= 2 of 6 exercises with zero duplicates', () => {
     const config = {
       durationMinutes: 45,
       selectedMuscles: [],
       selectedEquipment: FULL_GYM,
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'strength'
     };
 
@@ -232,7 +230,7 @@ describe('FIX 1–6 & Acceptance Criteria Verification', () => {
     expect(ids1).not.toEqual(ids2);
   });
 
-  it('Acceptance Test 2: Experience Level Filter — Beginner only Beginner (2-3 sets), Advanced zero Beginner (4-5 sets), <50% overlap', () => {
+  it('Binary Experience Level Filter — Beginner only Beginner (2-3 sets), Experienced zero Beginner (4 sets), <50% overlap', () => {
     const beg = generateWorkout({
       durationMinutes: 45,
       selectedMuscles: [],
@@ -240,11 +238,11 @@ describe('FIX 1–6 & Acceptance Criteria Verification', () => {
       difficulty: 'Beginner',
       trainingMode: 'strength'
     });
-    const adv = generateWorkout({
+    const exp = generateWorkout({
       durationMinutes: 45,
       selectedMuscles: [],
       selectedEquipment: FULL_GYM,
-      difficulty: 'Advanced',
+      difficulty: 'Experienced',
       trainingMode: 'strength'
     });
 
@@ -254,98 +252,91 @@ describe('FIX 1–6 & Acceptance Criteria Verification', () => {
       expect(item.customSets).toBeLessThanOrEqual(3);
     });
 
-    adv.exercises.forEach(item => {
+    exp.exercises.forEach(item => {
       expect(item.exercise.difficulty).not.toBe('Beginner');
       expect(['Intermediate', 'Advanced']).toContain(item.exercise.difficulty);
-      expect(item.customSets).toBeGreaterThanOrEqual(4);
-      expect(item.customSets).toBeLessThanOrEqual(5);
+      expect(item.customSets).toBe(4);
     });
 
     const begIds = beg.exercises.map(i => i.exercise.id);
-    const advIds = new Set(adv.exercises.map(i => i.exercise.id));
-    const overlap = begIds.filter(id => advIds.has(id)).length;
+    const expIds = new Set(exp.exercises.map(i => i.exercise.id));
+    const overlap = begIds.filter(id => expIds.has(id)).length;
     expect(overlap).toBeLessThan(begIds.length * 0.5);
   });
 
-  it('Acceptance Test 3: Training Mode Differentiation + ALL Endurance exercises (including Barbell) are timed with short rests', () => {
+  it('Training Mode Differentiation across all 4 remaining modes', () => {
     const base = {
       durationMinutes: 45,
       selectedMuscles: [],
       selectedEquipment: FULL_GYM,
-      difficulty: 'Intermediate'
+      difficulty: 'Experienced'
     };
 
     const strength = generateWorkout({ ...base, trainingMode: 'strength' });
     const muscleGain = generateWorkout({ ...base, trainingMode: 'muscle_gain' });
-    const endurance = generateWorkout({ ...base, trainingMode: 'endurance' });
     const fatLoss = generateWorkout({ ...base, trainingMode: 'fat_loss' });
+    const cardio = generateWorkout({ ...base, trainingMode: 'cardio' });
 
     const sIds = new Set(strength.exercises.map(i => i.exercise.id));
-    const eIds = new Set(endurance.exercises.map(i => i.exercise.id));
-    const overlapSE = [...sIds].filter(id => eIds.has(id)).length;
-    expect(overlapSE).toBeLessThan(6);
+    const flIds = new Set(fatLoss.exercises.map(i => i.exercise.id));
+    expect([...sIds].filter(id => flIds.has(id)).length).toBeLessThan(6);
 
     strength.exercises.forEach(i => {
       expect(i.isTimed).toBe(false);
+      expect(i.customSets).toBe(4);
       expect(i.customRestSeconds).toBeGreaterThanOrEqual(120);
     });
 
     muscleGain.exercises.forEach(i => {
       expect(i.isTimed).toBe(false);
+      expect(i.customSets).toBe(4);
       expect(i.customRestSeconds).toBeGreaterThanOrEqual(60);
-      expect(i.customRestSeconds).toBeLessThanOrEqual(105);
-    });
-
-    // Endurance: EVERY exercise (including Barbell) is timed with short rest (30-45s)
-    const enduranceBarbellOnly = generateWorkout({
-      durationMinutes: 30,
-      selectedMuscles: ['chest', 'quadriceps'],
-      selectedEquipment: ['Barbell'],
-      difficulty: 'Intermediate',
-      trainingMode: 'endurance'
-    });
-    [...endurance.exercises, ...enduranceBarbellOnly.exercises].forEach(i => {
-      expect(i.isTimed).toBe(true);
-      expect(i.durationSeconds).toBe(60);
-      expect(i.customRestSeconds).toBeGreaterThanOrEqual(30);
-      expect(i.customRestSeconds).toBeLessThanOrEqual(45);
+      expect(i.customRestSeconds).toBeLessThanOrEqual(90);
     });
 
     fatLoss.exercises.forEach(i => {
       expect(i.isTimed).toBe(true);
-      expect(i.durationSeconds).toBeLessThanOrEqual(45);
-      expect(i.customRestSeconds).toBeLessThanOrEqual(25);
+      expect(i.customSets).toBe(4);
+      expect(i.durationSeconds).toBe(40);
+      expect(i.customRestSeconds).toBe(20);
+    });
+
+    cardio.exercises.forEach(i => {
+      expect(i.isTimed).toBe(true);
+      expect(i.customSets).toBe(4);
+      expect(i.durationSeconds).toBe(60);
+      expect(i.customRestSeconds).toBe(25);
     });
   });
 
-  it('Acceptance Test 4: Muscle Targeting Precision — Biceps only & Quads only >= 4 of 6 primary target matches', () => {
+  it('Muscle Targeting Precision — Biceps only & Quads only >= 5 of 6 primary target matches', () => {
     const bicepsRoutine = generateWorkout({
       durationMinutes: 45,
       selectedMuscles: ['biceps'],
       selectedEquipment: FULL_GYM,
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'muscle_gain'
     });
     const bicepPrimaryHits = bicepsRoutine.exercises.filter(i => i.exercise.primaryMuscles.includes('biceps')).length;
-    expect(bicepPrimaryHits).toBeGreaterThanOrEqual(4);
+    expect(bicepPrimaryHits).toBeGreaterThanOrEqual(5);
 
     const quadsRoutine = generateWorkout({
       durationMinutes: 45,
       selectedMuscles: ['quadriceps'],
       selectedEquipment: FULL_GYM,
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'strength'
     });
     const quadPrimaryHits = quadsRoutine.exercises.filter(i => i.exercise.primaryMuscles.includes('quadriceps')).length;
-    expect(quadPrimaryHits).toBeGreaterThanOrEqual(4);
+    expect(quadPrimaryHits).toBeGreaterThanOrEqual(5);
   });
 
-  it('Acceptance Test 5: Equipment Independence & Substitutions — Barbell Full Body keeps lower body; Bodyweight+Dumbbell Beginner uses Dumbbells', () => {
+  it('Equipment Independence & Substitutions — Barbell Full Body keeps lower body; Bodyweight+Dumbbell Beginner uses Dumbbells', () => {
     const barbellFullBody = generateWorkout({
       durationMinutes: 45,
       selectedMuscles: [],
       selectedEquipment: ['Barbell'],
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'strength'
     });
     const hasLowerBody = barbellFullBody.exercises.some(i =>
@@ -366,7 +357,7 @@ describe('FIX 1–6 & Acceptance Criteria Verification', () => {
     expect(dbCount).toBeGreaterThanOrEqual(2);
   });
 
-  it('Acceptance Test 7: Full Gym Beginner includes Dumbbell, Barbell, Cable, Machine & lower body', () => {
+  it('Full Gym Beginner includes Dumbbell, Barbell, Cable, Machine & lower body', () => {
     const fullGymBeg = generateWorkout({
       durationMinutes: 45,
       selectedMuscles: [],
@@ -387,17 +378,17 @@ describe('FIX 1–6 & Acceptance Criteria Verification', () => {
     expect(hasLowerBody).toBe(true);
   });
 
-  it('Acceptance Test 8b: Cardio mode title and subtitle omit equipment', () => {
+  it('Cardio mode title and subtitle omit equipment and show Experienced/Beginner', () => {
     const cardioRoutine = generateWorkout({
       durationMinutes: 30,
       selectedMuscles: [],
       selectedEquipment: FULL_GYM,
-      difficulty: 'Intermediate',
+      difficulty: 'Experienced',
       trainingMode: 'cardio'
     });
 
     expect(cardioRoutine.title).not.toMatch(/Bodyweight|Dumbbell|Barbell|Cable|Machine|Pull-Up/i);
     expect(cardioRoutine.description).not.toMatch(/Dumbbell|Barbell|Cable|Machine|Pull-Up/i);
-    expect(cardioRoutine.description).toContain('Intermediate');
+    expect(cardioRoutine.description).toBe('Experienced · HIIT Cardio Circuit · 4 Exercises · 30 Mins');
   });
 });

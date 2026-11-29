@@ -32,6 +32,41 @@ export function formatSeconds(totalSeconds) {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+export const DEFAULT_BODY_WEIGHT_KG = 70;
+
+export const MET_BY_MODE = {
+  strength: 5.0,
+  muscle_gain: 3.5,
+  fat_loss: 7.5,
+  cardio: 7.0
+};
+
+/**
+ * Computes estimated calories burned using Compendium of Physical Activities MET values
+ * and actual elapsed session duration in seconds.
+ * @param {object} params
+ * @param {string} params.trainingMode
+ * @param {number|string|null|undefined} params.weightKg
+ * @param {number} params.elapsedSeconds
+ * @returns {{ calories: number, met: number, effectiveWeightKg: number, isDefaultWeight: boolean, durationHours: number }}
+ */
+export function calculateEstimatedCalories({ trainingMode, weightKg, elapsedSeconds }) {
+  const met = MET_BY_MODE[trainingMode] ?? 5.0;
+  const parsedWeight = typeof weightKg === 'number' ? weightKg : parseFloat(weightKg);
+  const hasCustomWeight = Number.isFinite(parsedWeight) && parsedWeight > 0;
+  const effectiveWeightKg = hasCustomWeight ? parsedWeight : DEFAULT_BODY_WEIGHT_KG;
+  const durationHours = Math.max(0, Number(elapsedSeconds) || 0) / 3600;
+  const calories = Math.round(met * effectiveWeightKg * durationHours);
+
+  return {
+    calories,
+    met,
+    effectiveWeightKg,
+    isDefaultWeight: !hasCustomWeight,
+    durationHours
+  };
+}
+
 /**
  * Comprehensive input validation for workout configuration.
  * @param {object} config
@@ -52,19 +87,19 @@ export function validateWorkoutConfig(config) {
     };
   }
 
-  // 2. Mode check
-  if (!['strength', 'muscle_gain', 'endurance', 'fat_loss', 'both', 'cardio'].includes(trainingMode)) {
+  // 2. Mode check (4 simplified modes)
+  if (!['strength', 'muscle_gain', 'fat_loss', 'cardio'].includes(trainingMode)) {
     return {
       isValid: false,
-      error: 'Invalid training mode. Select Strength, Muscle Gain, Endurance, Fat Loss, Hybrid (Both), or Cardio.'
+      error: 'Invalid training mode. Select Strength, Muscle Gain, Fat Loss, or Cardio.'
     };
   }
 
-  // 3. Difficulty check
-  if (!['Beginner', 'Intermediate', 'Advanced'].includes(difficulty)) {
+  // 3. Difficulty check (2 simplified levels)
+  if (!['Beginner', 'Experienced'].includes(difficulty)) {
     return {
       isValid: false,
-      error: 'Invalid experience level. Select Beginner, Intermediate, or Advanced.'
+      error: 'Invalid experience level. Select Beginner or Experienced.'
     };
   }
 

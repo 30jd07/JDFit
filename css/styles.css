@@ -29,6 +29,12 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);
@@ -37,6 +43,15 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+[role="button"],
+[role="tab"],
+input,
+select {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 h1, h2, h3, h4, h5, h6, .font-display {
@@ -79,8 +94,16 @@ h1, h2, h3, h4, h5, h6, .font-display {
   outline: none;
 }
 
-.muscle-group:hover .muscle-path,
-.muscle-path:hover,
+@media (hover: hover) and (pointer: fine) {
+  .muscle-group:hover .muscle-path,
+  .muscle-path:hover {
+    fill: #65a30d !important;
+    stroke: #bef264 !important;
+    stroke-width: 1.8px !important;
+    filter: drop-shadow(0 0 8px rgba(163, 230, 53, 0.8)) !important;
+  }
+}
+
 .muscle-group:focus-visible .muscle-path,
 .muscle-path:focus-visible {
   fill: #65a30d !important;

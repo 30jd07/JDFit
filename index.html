@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self';" />
   
   <title>Knewbie – Interactive Muscle Map &amp; Workout Generator</title>
@@ -57,8 +57,15 @@
       cursor: pointer;
       outline: none;
     }
-    .muscle-group:hover .muscle-path,
-    .muscle-path:hover,
+    @media (hover: hover) and (pointer: fine) {
+      .muscle-group:hover .muscle-path,
+      .muscle-path:hover {
+        fill: #65a30d !important;
+        stroke: #bef264 !important;
+        stroke-width: 1.8px !important;
+        filter: drop-shadow(0 0 8px rgba(163, 230, 53, 0.8)) !important;
+      }
+    }
     .muscle-group:focus-visible .muscle-path,
     .muscle-path:focus-visible {
       fill: #65a30d !important;
@@ -84,16 +91,16 @@
   <div id="appLiveRegion" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Header Navigation -->
-  <header class="border-b border-zinc-800/90 bg-[#090a0d]/90 backdrop-blur-md sticky top-0 z-40">
-    <div class="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
+  <header class="border-b border-zinc-800/90 bg-[#090a0d]/90 backdrop-blur-md sticky top-0 z-40 pt-[env(safe-area-inset-top)]">
+    <div class="max-w-4xl mx-auto px-3 sm:px-4 min-h-[4rem] py-2 flex items-center justify-between gap-2 sm:gap-3">
+      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <img
           src="/favicon.svg"
           alt="Knewbie logo"
           class="w-9 h-9 rounded-xl shrink-0 border border-lime-400/30 shadow-md shadow-lime-400/15"
         />
         <div class="min-w-0">
-          <span class="text-lg font-extrabold tracking-tight text-white font-display block leading-none">
+          <span class="text-base sm:text-lg font-extrabold tracking-tight text-white font-display block leading-none">
             Knewbie
           </span>
           <span class="text-[11px] text-lime-400 font-medium tracking-wide block mt-0.5 truncate">
@@ -102,22 +109,26 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2.5 shrink-0">
+      <div class="flex items-center gap-2 shrink-0">
         <button
           type="button"
           id="btnOpenCalculator"
-          class="text-xs text-zinc-300 hover:text-lime-300 flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-lime-400/40 transition-colors"
+          class="min-h-[44px] text-xs text-zinc-300 hover:text-lime-300 flex items-center gap-1.5 py-2 px-3 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-lime-400/40 transition-colors whitespace-nowrap"
           aria-haspopup="dialog"
         >
-          <span>🧮 1RM Calculator</span>
+          <span aria-hidden="true">🧮</span>
+          <span class="hidden sm:inline">1RM Calculator</span>
+          <span class="sm:hidden">1RM</span>
         </button>
 
         <button
           type="button"
           id="btnHeaderBack"
-          class="hidden items-center gap-1.5 py-1.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-200 transition-colors"
+          class="hidden min-h-[44px] items-center gap-1.5 py-2 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-200 transition-colors whitespace-nowrap"
         >
-          <span>← Change Options</span>
+          <span>←</span>
+          <span class="hidden sm:inline">Change Options</span>
+          <span class="sm:hidden">Edit</span>
         </button>
       </div>
     </div>
@@ -131,72 +142,66 @@
   <!-- ========================================================================= -->
   <!-- PAGE 1: WORKOUT CONFIGURATOR FORM                                         -->
   <!-- ========================================================================= -->
-  <main id="configPage" class="max-w-3xl mx-auto px-4 py-8 flex-1 w-full space-y-7 animate-fade-in">
+  <main id="configPage" class="max-w-3xl mx-auto px-3 sm:px-4 py-6 sm:py-8 flex-1 w-full space-y-6 sm:space-y-7 animate-fade-in">
     
     <header class="text-center space-y-1.5">
       <h1 class="text-2xl sm:text-3xl font-extrabold text-white font-display">
         Generate Your Workout
       </h1>
       <p class="text-xs sm:text-sm text-zinc-400">
-        <span class="text-lime-400 font-semibold">A newbie who knows.</span> Pick your duration, target muscles, mode, and gear to learn every lift with confidence.
+        <span class="text-lime-400 font-semibold">A newbie who knows.</span> <span>Pick your duration, target muscles, mode, and gear to learn every lift with confidence.</span>
       </p>
     </header>
 
-    <div class="space-y-6">
+    <div class="space-y-5 sm:space-y-6">
       
       <!-- 1. DURATION FIELDSET -->
-      <fieldset class="p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-3">
+      <fieldset class="p-4 sm:p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-3">
         <legend class="sr-only">Session Time Duration</legend>
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <div class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-            <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black">1</span>
+            <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black shrink-0">1</span>
             <span>Session Time Duration</span>
           </div>
-          <span id="durationBadge" class="text-xs font-mono font-bold text-lime-400">45 Mins Total</span>
+          <span id="durationBadge" class="text-xs font-mono font-bold text-lime-400 shrink-0">45 Mins Total</span>
         </div>
 
-        <div class="grid grid-cols-3 gap-3">
-          <button type="button" id="btnDur30" class="dur-btn py-3.5 px-3 rounded-2xl text-center border transition-all bg-[#090a0d] border-zinc-800 text-zinc-300 hover:border-zinc-700">
-            <span class="text-base sm:text-lg font-black font-display block">30 mins</span>
+        <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <button type="button" id="btnDur30" class="dur-btn min-h-[44px] py-3 px-2 sm:px-3 rounded-2xl text-center border transition-all bg-[#090a0d] border-zinc-800 text-zinc-300 hover:border-zinc-700">
+            <span class="text-sm sm:text-lg font-black font-display block">30 mins</span>
             <span class="text-[10px] font-mono text-zinc-400 block">4 Focused Exercises</span>
           </button>
-          <button type="button" id="btnDur45" class="dur-btn py-3.5 px-3 rounded-2xl text-center border transition-all bg-lime-400 text-zinc-950 border-lime-300 shadow-lg shadow-lime-400/20">
-            <span class="text-base sm:text-lg font-black font-display block">45 mins</span>
+          <button type="button" id="btnDur45" class="dur-btn min-h-[44px] py-3 px-2 sm:px-3 rounded-2xl text-center border transition-all bg-lime-400 text-zinc-950 border-lime-300 shadow-lg shadow-lime-400/20">
+            <span class="text-sm sm:text-lg font-black font-display block">45 mins</span>
             <span class="text-[10px] font-mono font-bold text-zinc-950 block">6 Standard Exercises</span>
           </button>
-          <button type="button" id="btnDur60" class="dur-btn py-3.5 px-3 rounded-2xl text-center border transition-all bg-[#090a0d] border-zinc-800 text-zinc-300 hover:border-zinc-700">
-            <span class="text-base sm:text-lg font-black font-display block">60 mins</span>
+          <button type="button" id="btnDur60" class="dur-btn min-h-[44px] py-3 px-2 sm:px-3 rounded-2xl text-center border transition-all bg-[#090a0d] border-zinc-800 text-zinc-300 hover:border-zinc-700">
+            <span class="text-sm sm:text-lg font-black font-display block">60 mins</span>
             <span class="text-[10px] font-mono text-zinc-400 block">8 Complete Exercises</span>
           </button>
         </div>
       </fieldset>
 
       <!-- 2. TRAINING MODE FIELDSET -->
-      <fieldset class="p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-3">
+      <fieldset class="p-4 sm:p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-3">
         <legend class="sr-only">Training Mode</legend>
         <div class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-          <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black">2</span>
+          <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black shrink-0">2</span>
           <span>Training Mode</span>
         </div>
 
-        <div id="modeButtonsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-1 bg-[#090a0d] rounded-2xl border border-zinc-800">
-          <button type="button" id="btnModeStrength" class="mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center bg-lime-400 text-zinc-950 shadow-md shadow-lime-400/20">
+        <div id="modeButtonsGrid" class="grid grid-cols-2 gap-2 sm:gap-2.5 p-1 bg-[#090a0d] rounded-2xl border border-zinc-800">
+          <button type="button" id="btnModeStrength" class="mode-btn min-h-[44px] py-3 px-2 rounded-xl text-xs font-bold transition-all text-center bg-lime-400 text-zinc-950 shadow-md shadow-lime-400/20">
             Strength
           </button>
-          <button type="button" id="btnModeMuscleGain" class="mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white">
+          <button type="button" id="btnModeMuscleGain" class="mode-btn min-h-[44px] py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white">
             Muscle Gain
           </button>
-          <button type="button" id="btnModeEndurance" class="mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white">
-            Endurance
-          </button>
-          <button type="button" id="btnModeFatLoss" class="mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white">
+          <button type="button" id="btnModeFatLoss" class="mode-btn min-h-[44px] py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white">
             Fat Loss
           </button>
-          <button type="button" id="btnModeBoth" class="mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white">
-            Both (Hybrid)
-          </button>
-          <button type="button" id="btnModeCardio" class="mode-btn py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white">
-            Cardio (Bodyweight)
+          <button type="button" id="btnModeCardio" class="mode-btn min-h-[44px] py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white">
+            Cardio
           </button>
         </div>
 
@@ -206,11 +211,11 @@
       </fieldset>
 
       <!-- 3. KNEWBIE MAP (TARGET BODY PARTS) -->
-      <section class="p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-4" aria-labelledby="muscleSectionTitle">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <section class="p-4 sm:p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-4" aria-labelledby="muscleSectionTitle">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <h2 id="muscleSectionTitle" class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black">3</span>
+              <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black shrink-0">3</span>
               <span>Knewbie Map</span>
             </h2>
             <p id="muscleCountLabel" class="text-xs text-zinc-400 mt-0.5">
@@ -218,10 +223,10 @@
             </p>
           </div>
           <div class="flex items-center gap-2 self-start sm:self-auto">
-            <button type="button" id="btnSelectAllMuscles" class="text-xs text-lime-400 hover:text-lime-300 font-semibold px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700/60">
+            <button type="button" id="btnSelectAllMuscles" class="min-h-[44px] text-xs text-lime-400 hover:text-lime-300 font-semibold px-3 py-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700/60">
               Select All
             </button>
-            <button type="button" id="btnClearMuscles" class="text-xs text-zinc-400 hover:text-zinc-200 font-semibold px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700/60">
+            <button type="button" id="btnClearMuscles" class="min-h-[44px] text-xs text-zinc-400 hover:text-zinc-200 font-semibold px-3 py-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700/60">
               Clear All
             </button>
           </div>
@@ -229,23 +234,23 @@
 
         <!-- Body Diagram -->
         <div class="flex flex-col items-center">
-          <div class="flex items-center p-1 bg-[#090a0d] border border-zinc-800 rounded-lg mb-3 text-xs" role="tablist" aria-label="Knewbie Map anatomical orientation">
-            <button id="btnViewFront" role="tab" aria-selected="true" class="px-3 py-1 font-semibold rounded bg-lime-400 text-zinc-950">
+          <div class="flex items-center p-1 bg-[#090a0d] border border-zinc-800 rounded-xl mb-3 text-xs gap-1" role="tablist" aria-label="Knewbie Map anatomical orientation">
+            <button id="btnViewFront" role="tab" aria-selected="true" class="min-h-[44px] px-3.5 py-2 font-semibold rounded-lg bg-lime-400 text-zinc-950">
               Anterior (Front)
             </button>
-            <button id="btnViewBack" role="tab" aria-selected="false" class="px-3 py-1 font-semibold text-zinc-400 hover:text-white">
+            <button id="btnViewBack" role="tab" aria-selected="false" class="min-h-[44px] px-3.5 py-2 font-semibold rounded-lg text-zinc-400 hover:text-white">
               Posterior (Back)
             </button>
           </div>
 
-          <div class="relative w-full max-w-[280px] aspect-[300/520] flex items-center justify-center p-2 rounded-2xl bg-gradient-to-b from-zinc-900/80 to-[#090a0d] border border-zinc-800/90 shadow-xl overflow-visible">
+          <div class="relative w-full max-w-[290px] aspect-[300/540] flex items-center justify-center pt-10 px-2 pb-2 rounded-2xl bg-gradient-to-b from-zinc-900/80 to-[#090a0d] border border-zinc-800/90 shadow-xl overflow-hidden">
             <!-- Dynamic Hover / Selection Badge -->
-            <div id="muscleHoverBadge" class="hidden absolute top-2 left-2 right-2 z-10 flex items-center justify-between px-3 py-1.5 bg-zinc-900/95 border border-lime-400/40 rounded-xl backdrop-blur-md shadow-lg shadow-lime-400/10 pointer-events-none transition-all">
-              <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-lime-400 animate-pulse"></span>
-                <span id="muscleHoverName" class="text-xs font-bold text-white uppercase tracking-wider">Muscle</span>
+            <div id="muscleHoverBadge" class="hidden absolute top-2 left-2 right-2 z-10 flex items-center justify-between gap-2 px-3 py-1.5 bg-zinc-900/95 border border-lime-400/40 rounded-xl backdrop-blur-md shadow-lg shadow-lime-400/10 pointer-events-none transition-all">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-lime-400 animate-pulse shrink-0"></span>
+                <span id="muscleHoverName" class="text-xs font-bold text-white uppercase tracking-wider truncate">Muscle</span>
               </div>
-              <span id="muscleHoverStatus" class="text-[11px] text-lime-300 font-mono"></span>
+              <span id="muscleHoverStatus" class="text-[11px] text-lime-300 font-mono shrink-0"></span>
             </div>
 
             <svg id="bodySvg" viewBox="0 0 300 520" class="w-full h-full select-none overflow-visible" role="img" aria-label="Knewbie Map interactive anatomical muscle selector"></svg>
@@ -262,34 +267,33 @@
       </section>
 
       <!-- 4. EXPERIENCE LEVEL FIELDSET -->
-      <fieldset class="p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-3">
+      <fieldset class="p-4 sm:p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-3">
         <legend class="sr-only">Experience Level</legend>
         <div class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-          <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black">4</span>
+          <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black shrink-0">4</span>
           <span>Experience Level</span>
         </div>
-        <div class="grid grid-cols-3 gap-2.5">
-          <button type="button" id="btnDiffBeginner" class="diff-btn py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-[#090a0d] border-zinc-800 text-zinc-400 hover:text-white">Beginner</button>
-          <button type="button" id="btnDiffIntermediate" class="diff-btn py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-lime-950/70 border-lime-400 text-lime-300 shadow-sm">Intermediate</button>
-          <button type="button" id="btnDiffAdvanced" class="diff-btn py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-[#090a0d] border-zinc-800 text-zinc-400 hover:text-white">Advanced</button>
+        <div class="grid grid-cols-2 gap-2 sm:gap-2.5">
+          <button type="button" id="btnDiffBeginner" class="diff-btn min-h-[44px] py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-[#090a0d] border-zinc-800 text-zinc-400 hover:text-white">Beginner</button>
+          <button type="button" id="btnDiffExperienced" class="diff-btn min-h-[44px] py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-lime-950/70 border-lime-400 text-lime-300 shadow-sm">Experienced</button>
         </div>
       </fieldset>
 
       <!-- 5. EQUIPMENT & MACHINES -->
-      <section id="equipmentSection" class="p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-3" aria-labelledby="equipmentSectionTitle">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <section id="equipmentSection" class="p-4 sm:p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl space-y-3" aria-labelledby="equipmentSectionTitle">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <h2 id="equipmentSectionTitle" class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black">5</span>
+              <span class="w-5 h-5 rounded-full bg-lime-400 text-zinc-950 flex items-center justify-center text-xs font-black shrink-0">5</span>
               <span>What equipment do you have available?</span>
             </h2>
             <p id="equipSubtitle" class="text-xs text-zinc-400 mt-0.5">6 equipment types active.</p>
           </div>
-          <div class="flex items-center gap-2 self-start sm:self-auto">
-            <button type="button" id="btnHomePreset" class="text-xs font-semibold px-2.5 py-1 rounded-lg border border-zinc-700 bg-zinc-800/80 text-lime-400 hover:bg-zinc-800">
+          <div class="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+            <button type="button" id="btnHomePreset" class="min-h-[44px] text-xs font-semibold px-3 py-2 rounded-lg border border-zinc-700 bg-zinc-800/80 text-lime-400 hover:bg-zinc-800">
               🏠 Home (Zero Equip)
             </button>
-            <button type="button" id="btnGymPreset" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700 text-zinc-300">
+            <button type="button" id="btnGymPreset" class="min-h-[44px] text-xs font-semibold px-3 py-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700 text-zinc-300">
               🏋️ Full Gym (All)
             </button>
           </div>
@@ -298,12 +302,35 @@
         <div id="equipmentGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1"></div>
       </section>
 
+      <!-- OPTIONAL PROFILE: BODY WEIGHT -->
+      <section class="p-4 sm:p-5 rounded-3xl bg-[#12151b] border border-zinc-800/90 shadow-xl" aria-labelledby="bodyWeightLabel">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <label id="bodyWeightLabel" for="inputBodyWeight" class="text-xs font-bold text-white uppercase tracking-wider block">
+              Your weight (kg) <span class="text-zinc-500 font-normal normal-case">(Optional)</span>
+            </label>
+            <p class="text-[11px] text-zinc-400">Used for your end-of-workout summary. Defaults to 70 kg if left blank.</p>
+          </div>
+          <div class="w-full sm:w-44 shrink-0">
+            <input
+              type="number"
+              id="inputBodyWeight"
+              inputmode="decimal"
+              min="1"
+              step="any"
+              placeholder="70 (default)"
+              class="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#090a0d] border border-zinc-800 text-base font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-lime-400"
+            />
+          </div>
+        </div>
+      </section>
+
       <!-- GENERATE CTA -->
       <div class="pt-2">
         <button
           type="button"
           id="btnGenerateWorkout"
-          class="w-full py-4 px-6 rounded-2xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-sm tracking-wide shadow-xl shadow-lime-400/20 flex items-center justify-center gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99]"
+          class="w-full min-h-[48px] py-4 px-6 rounded-2xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-sm tracking-wide shadow-xl shadow-lime-400/20 flex items-center justify-center gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99]"
         >
           <span>✨ Generate Workout Routine</span>
         </button>
@@ -315,25 +342,25 @@
   <!-- ========================================================================= -->
   <!-- PAGE 2: GENERATED WORKOUT RESULTS                                         -->
   <!-- ========================================================================= -->
-  <main id="resultsPage" class="hidden max-w-4xl mx-auto px-4 py-8 flex-1 w-full space-y-6 animate-fade-in" aria-live="polite">
-    <div class="p-5 sm:p-6 rounded-3xl bg-[#12151b] border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
-      <div>
+  <main id="resultsPage" class="hidden max-w-4xl mx-auto px-3 sm:px-4 py-6 sm:py-8 flex-1 w-full space-y-6 animate-fade-in" aria-live="polite">
+    <div class="p-4 sm:p-6 rounded-3xl bg-[#12151b] border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+      <div class="min-w-0">
         <div class="flex items-center gap-2 mb-1">
-          <span class="w-2 h-2 rounded-full bg-lime-400"></span>
-          <span id="resultsMetaBadge" class="text-xs uppercase font-mono tracking-wider text-lime-400 font-bold"></span>
+          <span class="w-2 h-2 rounded-full bg-lime-400 shrink-0"></span>
+          <span id="resultsMetaBadge" class="text-xs uppercase font-mono tracking-wider text-lime-400 font-bold break-words"></span>
         </div>
-        <h1 id="resultsTitle" class="text-xl sm:text-2xl font-black text-white font-display"></h1>
-        <p id="resultsSub" class="text-xs text-zinc-400 mt-1"></p>
+        <h1 id="resultsTitle" class="text-xl sm:text-2xl font-black text-white font-display break-words"></h1>
+        <p id="resultsSub" class="text-xs text-zinc-400 mt-1 break-words"></p>
       </div>
 
-      <div class="flex items-center gap-2 flex-wrap shrink-0">
-        <button type="button" id="btnRegenerateWorkout" class="py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-lime-300 text-xs font-bold border border-lime-400/40 transition-colors">
+      <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
+        <button type="button" id="btnRegenerateWorkout" class="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-lime-300 text-xs font-bold border border-lime-400/40 transition-colors flex items-center justify-center">
           ↻ Regenerate
         </button>
-        <button type="button" id="btnResultsBack" class="py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold border border-zinc-700 transition-colors">
+        <button type="button" id="btnResultsBack" class="min-h-[44px] py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold border border-zinc-700 transition-colors flex items-center justify-center">
           Edit Options
         </button>
-        <button type="button" id="btnOpenPlayer" class="py-2.5 px-5 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold text-xs shadow-lg shadow-lime-400/20 flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98]">
+        <button type="button" id="btnOpenPlayer" class="col-span-2 sm:col-span-1 min-h-[44px] py-2.5 px-5 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-bold text-xs shadow-lg shadow-lime-400/20 flex items-center justify-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98]">
           <span>▶ Play Workout</span>
         </button>
       </div>
@@ -344,11 +371,11 @@
       <div id="exerciseListContainer" class="space-y-4"></div>
     </section>
 
-    <div class="sticky bottom-4 z-30">
+    <div class="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30">
       <button
         type="button"
         id="btnStickyPlay"
-        class="w-full py-4 px-6 rounded-2xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-sm tracking-wide shadow-2xl shadow-lime-400/25 flex items-center justify-center gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99]"
+        class="w-full min-h-[48px] py-4 px-6 rounded-2xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-sm tracking-wide shadow-2xl shadow-lime-400/25 flex items-center justify-center gap-2.5 transition-all hover:scale-[1.01] active:scale-[0.99]"
       >
         <span>▶ Start Guided Workout Player</span>
       </button>
@@ -358,10 +385,10 @@
   <!-- ========================================================================= -->
   <!-- LIVE GUIDED WORKOUT PLAYER MODAL                                          -->
   <!-- ========================================================================= -->
-  <div id="playerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="playerRoutineTitle">
-    <div class="relative w-full max-w-2xl bg-[#12151b] border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+  <div id="playerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 modal-backdrop overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="playerRoutineTitle">
+    <div class="relative w-full max-w-2xl bg-[#12151b] border-0 sm:border border-zinc-800 rounded-none sm:rounded-3xl shadow-2xl overflow-hidden my-0 sm:my-auto flex flex-col h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[92vh]">
       <!-- Sticky Resilient Header: Title truncates smoothly so Timer is NEVER hidden -->
-      <header class="sticky top-0 z-20 shrink-0 flex items-center justify-between px-4 sm:px-6 py-3 sm:py-3.5 bg-[#12151b]/95 border-b border-zinc-800 gap-2 sm:gap-4 backdrop-blur-md">
+      <header class="sticky top-0 z-20 shrink-0 flex items-center justify-between px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 sm:py-3.5 bg-[#12151b]/95 border-b border-zinc-800 gap-2 sm:gap-4 backdrop-blur-md">
         <div class="flex items-center gap-2.5 min-w-0 flex-1">
           <span class="w-2.5 h-2.5 rounded-full bg-lime-400 animate-pulse shrink-0" aria-hidden="true"></span>
           <div class="min-w-0 flex-1">
@@ -370,29 +397,29 @@
           </div>
         </div>
         <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-          <div class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-[#090a0d] border border-lime-400/40 text-xs sm:text-sm font-mono font-bold text-lime-300 shadow-sm shrink-0 whitespace-nowrap" id="playerTimerContainer" role="timer" aria-live="off" aria-label="Total elapsed workout time">
+          <div class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#090a0d] border border-lime-400/40 text-xs sm:text-sm font-mono font-bold text-lime-300 shadow-sm shrink-0 whitespace-nowrap" id="playerTimerContainer" role="timer" aria-live="off" aria-label="Total elapsed workout time">
             <span aria-hidden="true">⏱️</span>
             <span id="playerTotalTime" class="tabular-nums tracking-wide">0:00</span>
           </div>
-          <button type="button" id="btnClosePlayer" class="p-1.5 sm:p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors shrink-0" aria-label="Close workout player">✕</button>
+          <button type="button" id="btnClosePlayer" class="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors shrink-0" aria-label="Close workout player">✕</button>
         </div>
       </header>
 
-      <div id="playerBody" class="overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5"></div>
-      <div id="playerFooter" class="p-3 sm:p-5 bg-[#12151b] border-t border-zinc-800 flex items-center justify-between gap-2 sm:gap-3 shrink-0"></div>
+      <div id="playerBody" class="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5"></div>
+      <div id="playerFooter" class="p-3 sm:p-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-[#12151b] border-t border-zinc-800 flex items-center justify-between gap-2 sm:gap-3 shrink-0"></div>
     </div>
   </div>
 
   <!-- ========================================================================= -->
   <!-- 1RM CALCULATOR MODAL                                                      -->
   <!-- ========================================================================= -->
-  <div id="calculatorModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
-    <div class="relative w-full max-w-md bg-[#12151b] border border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4">
+  <div id="calculatorModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
+    <div class="relative w-full max-w-md max-h-[92dvh] overflow-y-auto my-auto bg-[#12151b] border border-zinc-800 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
         <h3 id="calcTitle" class="text-base font-bold text-white flex items-center gap-2">
           <span>🧮 Knewbie 1RM Calculator</span>
         </h3>
-        <button type="button" id="btnCloseCalculator" class="text-zinc-400 hover:text-white text-lg p-1" aria-label="Close 1RM Calculator">✕</button>
+        <button type="button" id="btnCloseCalculator" class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 text-lg transition-colors" aria-label="Close 1RM Calculator">✕</button>
       </div>
 
       <div id="calcErrorNotice" class="hidden p-2.5 rounded-xl bg-rose-950/80 border border-rose-600/60 text-rose-300 text-xs font-medium" role="alert"></div>
@@ -400,11 +427,11 @@
       <div class="space-y-3">
         <div>
           <label for="calcWeight" class="text-xs text-zinc-400 block mb-1">Weight Lifted (lbs / kg):</label>
-          <input type="number" id="calcWeight" value="185" min="1" step="any" class="w-full px-3 py-2 rounded-xl bg-[#090a0d] border border-zinc-800 text-sm font-mono text-white focus:outline-none focus:border-lime-400" />
+          <input type="number" id="calcWeight" inputmode="decimal" value="185" min="1" step="any" class="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-[#090a0d] border border-zinc-800 text-base font-mono text-white focus:outline-none focus:border-lime-400" />
         </div>
         <div>
           <label for="calcReps" class="text-xs text-zinc-400 block mb-1">Reps Completed (1-12):</label>
-          <input type="number" id="calcReps" value="6" min="1" max="12" step="1" class="w-full px-3 py-2 rounded-xl bg-[#090a0d] border border-zinc-800 text-sm font-mono text-white focus:outline-none focus:border-lime-400" />
+          <input type="number" id="calcReps" inputmode="numeric" value="6" min="1" max="12" step="1" class="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-[#090a0d] border border-zinc-800 text-base font-mono text-white focus:outline-none focus:border-lime-400" />
         </div>
 
         <div class="p-4 rounded-2xl bg-lime-950/50 border border-lime-400/40 text-center space-y-1">
@@ -425,21 +452,21 @@
   </div>
 
   <!-- Footer -->
-  <footer class="mt-auto border-t border-zinc-900 bg-[#090a0d] py-6 px-4">
-    <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
+  <footer class="mt-auto border-t border-zinc-900 bg-[#090a0d] py-6 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
       <p>© 2026 Knewbie · A newbie who knows.</p>
       <div class="flex items-center gap-2.5 flex-wrap justify-center">
         <span id="resetStatusMsg" class="hidden text-[11px] text-lime-400 font-semibold">Saved data reset to defaults.</span>
-        <div id="resetConfirmBar" class="hidden items-center gap-2 bg-zinc-900 border border-rose-500/40 rounded-xl px-2.5 py-1">
+        <div id="resetConfirmBar" class="hidden items-center gap-2 bg-zinc-900 border border-rose-500/40 rounded-xl px-3 py-1.5 flex-wrap justify-center">
           <span class="text-[11px] text-rose-200">Reset preferences &amp; workout?</span>
-          <button type="button" id="btnConfirmResetData" class="px-2 py-0.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-zinc-950 text-[11px] font-bold transition-colors">
+          <button type="button" id="btnConfirmResetData" class="min-h-[44px] px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-zinc-950 text-xs font-bold transition-colors">
             Confirm
           </button>
-          <button type="button" id="btnCancelResetData" class="px-2 py-0.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] transition-colors">
+          <button type="button" id="btnCancelResetData" class="min-h-[44px] px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs transition-colors">
             Cancel
           </button>
         </div>
-        <button type="button" id="btnResetAppData" class="text-[11px] text-zinc-500 hover:text-rose-400 underline underline-offset-2 transition-colors">
+        <button type="button" id="btnResetAppData" class="min-h-[44px] px-3 py-2 text-xs text-zinc-500 hover:text-rose-400 underline underline-offset-2 transition-colors">
           Reset Saved App Data
         </button>
       </div>

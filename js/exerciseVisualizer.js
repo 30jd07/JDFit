@@ -154,6 +154,104 @@ function mapDetailedPatternToCategory(detailedPattern) {
   }
 }
 
+function classifyBiomechanicalSubType(exObj, fallbackDetailedPattern) {
+  if (!exObj || !exObj.id) return formatSubTypeTitle(fallbackDetailedPattern, exObj);
+  const id = exObj.id;
+  const primary = exObj.primaryMuscles || [];
+
+  // Lower-body curls & calves first (so hamstring curls are never treated as bicep curls)
+  if (
+    id.includes('leg-curl') ||
+    id.includes('hamstring-curl') ||
+    id.includes('nordic') ||
+    (id.includes('curl') && primary.includes('hamstrings'))
+  ) {
+    return 'Knee Flexion (Hamstring)';
+  }
+  if (id.includes('calf-raise') || id.includes('tibialis')) return 'Ankle Plantarflexion';
+
+  // Arm & Forearm Isolations (never mislabel as Vertical Pull / Horizontal Pull)
+  if (id.includes('wrist-curl')) return 'Wrist Flexion';
+  if (id === 'dead-hang') return 'Isometric Grip Hang';
+  if (id === 'barbell-farmers-hold') return 'Isometric Grip Hold';
+  if (id === 'dumbbell-farmers-walk') return 'Grip & Loaded Carry';
+  if (id.includes('reverse-curl')) return 'Reverse-Grip Elbow Flexion';
+  if (id.includes('hammer-curl')) return 'Neutral-Grip Elbow Flexion';
+  if (id.includes('preacher-curl')) return 'Preacher Elbow Flexion';
+  if (id.includes('bayesian-curl')) return 'Bayesian Elbow Flexion';
+  if (id.includes('spider-curl')) return 'Spider Elbow Flexion';
+  if (id.includes('drag-curl')) return 'Drag Elbow Flexion';
+  if (id.includes('concentration-curl')) return 'Strict Elbow Flexion';
+  if (id.includes('curl')) return 'Elbow Flexion';
+
+  // Triceps & Shoulder Isolations (never mislabel as Vertical/Horizontal Push)
+  if (id.includes('skullcrusher') || id.includes('tricep-kickback') || id.includes('tricep-ext') || id.includes('tricep-pushdown')) {
+    return 'Elbow Extension';
+  }
+  if (id.includes('tricep-dip') || id.includes('dips-tricep')) return 'Tricep Dip';
+  if (id === 'close-grip-bench-press') return 'Close-Grip Tricep Press';
+  if (id.includes('lateral-raise')) return 'Shoulder Abduction';
+  if (id.includes('rear-delt') || id.includes('ytw') || id.includes('face-pull')) return 'Horizontal Abduction (Rear Delt)';
+
+  // Traps / Scapular
+  if (id === 'scapular-wall-pushup') return 'Scapular Protraction';
+  if (id.includes('shrug')) return 'Scapular Elevation';
+  if (id === 'prone-trap-cobra') return 'Prone Scapular Retraction';
+  if (id.includes('high-pull') || id.includes('upright-row')) return 'Vertical Upright Pull';
+
+  // Chest Isolations
+  if (id.includes('chest-fly')) return 'Horizontal Adduction Fly';
+  if (id.includes('incline')) return 'Incline Horizontal Press';
+  if (id.includes('decline')) return 'Decline Horizontal Press';
+
+  // Remaining Lower Isolations
+  if (id === 'machine-leg-extension') return 'Knee Extension Isolation';
+  if (id.includes('glute-kickback') || id.includes('donkey-kick')) return 'Hip Extension Isolation';
+  if (id.includes('glute-bridge')) return 'Supine Hip Extension';
+  if (id.includes('hip-thrust')) return 'Loaded Hip Thrust';
+  if (id.includes('good-morning') || id.includes('back-extension') || id === 'reverse-hyper-bw') {
+    return 'Spinal & Hip Hinge';
+  }
+  if (id.includes('rdl') || id.includes('deadlift') || id.includes('rack-pull') || id.includes('pull-through')) {
+    return 'Hip Hinge Posterior Chain';
+  }
+
+  // Squat / Lunge variations
+  if (id.includes('split-squat') || id.includes('lunge') || id.includes('step-up')) return 'Unilateral Lunge / Split Squat';
+  if (id.includes('cossack') || id.includes('pistol')) return 'Single-Leg Squat';
+  if (id.includes('squat')) return 'Bilateral Squat';
+
+  // Back pulls
+  if (id.includes('pullover')) return 'Shoulder Extension Pullover';
+  if (id.includes('pulldown') || id.includes('pullup') || id.includes('chin-up') || id.includes('snow-angel')) {
+    return 'Vertical Lat Traction';
+  }
+  if (id.includes('row')) return 'Horizontal Scapular Row';
+
+  // Core
+  if (id.includes('plank') || id.includes('hollow-body') || id.includes('bird-dog')) return 'Anti-Extension Core Hold';
+  if (id.includes('ab-rollout') || id.includes('dragon-flag')) return 'Dynamic Anti-Extension';
+  if (id.includes('crunch') || id.includes('leg-raise') || id.includes('toes-to-bar')) return 'Spinal Flexion Core';
+  if (id.includes('twist') || id.includes('rotation') || id.includes('windshield') || id.includes('pallof')) {
+    return 'Rotational / Anti-Rotation Core';
+  }
+  if (id.includes('suitcase-carry')) return 'Lateral Anti-Flexion Carry';
+
+  // Vertical Push / Conditioning
+  if (id.includes('dive-bomber') || id.includes('handstand') || id.includes('push-press') || id.includes('shoulder-press') || id.includes('arnold-press')) {
+    return 'Vertical Overhead Press';
+  }
+  if (id.includes('thruster')) return 'Full-Body Squat-to-Press';
+  if (id.includes('swing')) return 'Ballistic Hip Hinge';
+  if (fallbackDetailedPattern === 'conditioning') return 'High-Cadence Conditioning';
+
+  if (primary.includes('biceps') && exObj.mechanics === 'Isolation') return 'Elbow Flexion';
+  if (primary.includes('triceps') && exObj.mechanics === 'Isolation') return 'Elbow Extension';
+  if (primary.includes('calves')) return 'Ankle Plantarflexion';
+
+  return formatSubTypeTitle(fallbackDetailedPattern, exObj);
+}
+
 function formatSubTypeTitle(detailedPattern, exObj) {
   if (!detailedPattern) return exObj?.mechanics === 'Isolation' ? 'Targeted Isolation' : 'Compound Movement';
   return detailedPattern
@@ -183,7 +281,7 @@ export function getExerciseMovementPattern(exercise) {
     animKey = entry.animKey;
   } else if (exObj?.movementPattern) {
     patternKey = mapDetailedPatternToCategory(exObj.movementPattern);
-    subType = formatSubTypeTitle(exObj.movementPattern, exObj);
+    subType = classifyBiomechanicalSubType(exObj, exObj.movementPattern);
   }
 
   if (!patternKey && exObj?.primaryMuscles) {
@@ -209,7 +307,7 @@ export function getExerciseMovementPattern(exercise) {
   return {
     pattern: patternKey,
     detailedPattern: exObj?.movementPattern || patternKey,
-    subType: subType || formatSubTypeTitle(exObj?.movementPattern, exObj) || patternMeta.subPatterns[0],
+    subType: subType || classifyBiomechanicalSubType(exObj, exObj?.movementPattern) || patternMeta.subPatterns[0],
     animKey,
     label: patternMeta.label,
     description: exObj?.biomechanicalBreakdown || patternMeta.description,
@@ -346,56 +444,56 @@ export function mountExerciseVisualizer(exercise, containerEl, options = {}) {
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" class="btn-vis-speed px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] font-mono font-bold transition-colors" title="Cycle Playback Speed">
+          <button type="button" class="btn-vis-speed min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-mono font-bold transition-colors" title="Cycle Playback Speed">
             1x
           </button>
-          <button type="button" class="btn-vis-play w-7 h-7 rounded-lg bg-lime-950/90 hover:bg-lime-900 border border-lime-400/40 text-lime-300 flex items-center justify-center text-xs transition-colors" aria-label="Pause or play form animation">
+          <button type="button" class="btn-vis-play min-h-[44px] min-w-[44px] w-11 h-11 rounded-xl bg-lime-950/90 hover:bg-lime-900 border border-lime-400/40 text-lime-300 flex items-center justify-center text-sm transition-colors" aria-label="Pause or play form animation">
             ⏸️
           </button>
         </div>
       </div>
 
       <!-- Interactive SVG Animation Stage -->
-      <div class="relative w-full aspect-[16/9] max-h-56 bg-[#090a0d] flex items-center justify-center p-2">
+      <div class="relative w-full aspect-[16/9] min-h-[200px] sm:max-h-56 bg-[#090a0d] flex items-center justify-center p-2 pb-10 sm:pb-8">
         <svg id="${wrapperId}-svg" class="w-full h-full max-h-52 object-contain" viewBox="0 0 320 190" aria-label="Biomechanical exercise form animation for ${exercise.name}">
           ${initialSvg}
         </svg>
 
         <!-- Live Cadence Wave Overlay -->
-        <div class="absolute bottom-2 left-3 right-3 flex items-center justify-between text-[10px] font-mono text-zinc-400 bg-zinc-900/85 backdrop-blur-md px-3 py-1.5 rounded-xl border border-zinc-800/80">
-          <span class="vis-phase-badge text-lime-300 font-bold flex items-center gap-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-lime-400 animate-ping"></span>
-            Live Form Loop (${tempoTiming.label})
+        <div class="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400 bg-zinc-900/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-zinc-800/80">
+          <span class="vis-phase-badge text-lime-300 font-bold flex items-center gap-1.5 truncate">
+            <span class="w-1.5 h-1.5 rounded-full bg-lime-400 animate-ping shrink-0"></span>
+            <span class="truncate">Live Form Loop (${tempoTiming.label})</span>
           </span>
-          <span class="vis-tempo-text text-zinc-300 hidden sm:inline">${tempoText}</span>
+          <span class="vis-tempo-text text-zinc-300 hidden sm:inline shrink-0">${tempoText}</span>
         </div>
       </div>
 
       <!-- Know Your Form Breakdown & Unique Exercise Cues -->
-      <div class="p-3 bg-[#12151b]/80 border-t border-zinc-800 space-y-2">
-        <div class="flex items-center justify-between text-[10px] font-mono text-zinc-400 gap-2 flex-wrap">
+      <div class="p-3 sm:p-3.5 bg-[#12151b]/80 border-t border-zinc-800 space-y-2.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] font-mono text-zinc-400 gap-2">
           <span class="text-lime-400 font-bold uppercase tracking-wider">Know your form</span>
-          <div class="flex items-center gap-1">
-            <button type="button" data-step="setup" class="btn-step-pos px-2 py-0.5 rounded text-[10px] font-mono border border-zinc-800 bg-[#090a0d] text-zinc-300 hover:border-lime-400/50">
+          <div class="grid grid-cols-4 sm:flex items-center gap-1.5 w-full sm:w-auto">
+            <button type="button" data-step="setup" class="btn-step-pos min-h-[44px] sm:min-h-[36px] px-2 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-mono border border-zinc-800 bg-[#090a0d] text-zinc-300 hover:border-lime-400/50 text-center">
               1. Setup
             </button>
-            <button type="button" data-step="inflection" class="btn-step-pos px-2 py-0.5 rounded text-[10px] font-mono border border-zinc-800 bg-[#090a0d] text-zinc-300 hover:border-lime-400/50">
+            <button type="button" data-step="inflection" class="btn-step-pos min-h-[44px] sm:min-h-[36px] px-2 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-mono border border-zinc-800 bg-[#090a0d] text-zinc-300 hover:border-lime-400/50 text-center">
               2. Stretch
             </button>
-            <button type="button" data-step="lockout" class="btn-step-pos px-2 py-0.5 rounded text-[10px] font-mono border border-zinc-800 bg-[#090a0d] text-zinc-300 hover:border-lime-400/50">
+            <button type="button" data-step="lockout" class="btn-step-pos min-h-[44px] sm:min-h-[36px] px-2 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-mono border border-zinc-800 bg-[#090a0d] text-zinc-300 hover:border-lime-400/50 text-center">
               3. Lockout
             </button>
-            <button type="button" data-step="loop" class="btn-step-pos px-2 py-0.5 rounded text-[10px] font-mono border border-lime-400/60 bg-lime-950/80 text-lime-300 font-bold">
+            <button type="button" data-step="loop" class="btn-step-pos min-h-[44px] sm:min-h-[36px] px-2 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-mono border border-lime-400/60 bg-lime-950/80 text-lime-300 font-bold text-center">
               Loop ↺
             </button>
           </div>
         </div>
 
-        <p class="vis-breakdown-text text-[11px] text-zinc-300 leading-snug">
+        <p class="vis-breakdown-text text-xs text-zinc-300 leading-relaxed">
           <strong class="text-lime-400">Mechanics:</strong> ${breakdownText}
         </p>
 
-        <div class="vis-breathing-text text-[11px] text-zinc-300 leading-snug flex items-start gap-2">
+        <div class="vis-breathing-text text-xs text-zinc-300 leading-relaxed flex items-start gap-2">
           <span class="text-lime-400 font-bold shrink-0">Breathing Cue:</span>
           <span>${breathingText}</span>
         </div>
@@ -520,8 +618,8 @@ export function mountExerciseVisualizer(exercise, containerEl, options = {}) {
     stepBtns?.forEach(b => {
       const isMatch = b.getAttribute('data-step') === step;
       b.className = isMatch
-        ? 'btn-step-pos px-2 py-0.5 rounded text-[10px] font-mono border border-lime-400/60 bg-lime-950/80 text-lime-300 font-bold'
-        : 'btn-step-pos px-2 py-0.5 rounded text-[10px] font-mono border border-zinc-800 bg-[#090a0d] text-zinc-300 hover:border-lime-400/50';
+        ? 'btn-step-pos min-h-[44px] sm:min-h-[36px] px-2 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-mono border border-lime-400/60 bg-lime-950/80 text-lime-300 font-bold text-center'
+        : 'btn-step-pos min-h-[44px] sm:min-h-[36px] px-2 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-mono border border-zinc-800 bg-[#090a0d] text-zinc-300 hover:border-lime-400/50 text-center';
     });
 
     if (step === 'loop') {
