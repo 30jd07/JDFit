@@ -4,7 +4,7 @@
  * without interfering with development live reloads or external fonts.
  */
 
-const CACHE_NAME = 'knewbie-cache-v1';
+const CACHE_NAME = 'knewbie-cache-v2';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -13,6 +13,7 @@ const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/css/styles.css',
   '/js/main.js',
+  '/js/glossary.js',
   '/js/exerciseData.js',
   '/js/exerciseAnimations.js',
   '/js/exerciseVisualizer.js',

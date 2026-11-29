@@ -4,12 +4,13 @@
  */
 
 import { MUSCLES, EQUIPMENT_OPTIONS, EXERCISES } from './exerciseData.js';
-import { generateWorkout } from './workoutEngine.js';
+import { generateWorkout, getSwapAlternatives, swapRoutineExercise, buildWarmUpAndCoolDown } from './workoutEngine.js';
 import { calculateOneRepMax, validate1RMInput } from './oneRmCalculator.js';
 import { storageManager } from './storage.js';
 import { WorkoutPlayer } from './player.js';
-import { setupGlobalErrorHandling, escapeHtml } from './utils.js';
+import { setupGlobalErrorHandling, escapeHtml, formatSeconds } from './utils.js';
 import { mountExerciseVisualizer, getExerciseMovementPattern } from './exerciseVisualizer.js';
+import { initGlossaryDelegation, glossaryInlineButton, getPlainPatternGlossaryKey } from './glossary.js';
 
 // Application State
 const ALL_EQUIPMENT = ['Bodyweight', 'Pull-Up Bar', 'Dumbbell', 'Barbell', 'Cable', 'Machine'];
@@ -18,6 +19,7 @@ let appState = {
   durationMinutes: 45,
   trainingMode: 'strength',
   difficulty: 'Experienced',
+  loadPreference: 'Light',
   bodyWeightKg: null,
   selectedMuscles: [],
   selectedEquipment: [...ALL_EQUIPMENT],
@@ -44,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     durationMinutes: savedPrefs.durationMinutes || 45,
     trainingMode: savedPrefs.trainingMode || 'strength',
     difficulty: savedPrefs.difficulty || 'Experienced',
+    loadPreference: savedPrefs.loadPreference === 'Heavy' ? 'Heavy' : 'Light',
     bodyWeightKg: typeof savedPrefs.bodyWeightKg === 'number' && savedPrefs.bodyWeightKg > 0 ? savedPrefs.bodyWeightKg : null,
     selectedMuscles: Array.isArray(savedPrefs.selectedMuscles) ? savedPrefs.selectedMuscles : [],
     selectedEquipment:
@@ -65,11 +68,19 @@ document.addEventListener('DOMContentLoaded', () => {
       appState.currentRoutine = routine;
       storageManager.saveActiveRoutine(routine);
       renderResults();
+    },
+    onWorkoutComplete: session => {
+      storageManager.saveCompletedSession(session);
+      renderStreakUI();
+      if (appState.activePage === 'results') {
+        renderResults();
+      }
     }
   });
 
   // 4. Attach Event Listeners
   bindEvents();
+  initGlossaryDelegation();
 
   // 5. Initial Render
   renderConfigUI();
@@ -114,6 +125,13 @@ function bindEvents() {
   ['Beginner', 'Experienced'].forEach(lvl => {
     document.getElementById(`btnDiff${lvl}`)?.addEventListener('click', () => {
       setDifficulty(lvl);
+    });
+  });
+
+  // Load Preference Buttons
+  ['Light', 'Heavy'].forEach(load => {
+    document.getElementById(`btnLoad${load}`)?.addEventListener('click', () => {
+      setLoadPreference(load);
     });
   });
 
@@ -169,6 +187,15 @@ function bindEvents() {
   document.getElementById('btnResetAppData')?.addEventListener('click', showResetConfirm);
   document.getElementById('btnConfirmResetData')?.addEventListener('click', confirmResetAppData);
   document.getElementById('btnCancelResetData')?.addEventListener('click', cancelResetAppData);
+
+  // Workout History Modal
+  document.getElementById('btnOpenHistory')?.addEventListener('click', openHistoryModal);
+  document.getElementById('btnCloseHistory')?.addEventListener('click', closeHistoryModal);
+  document.getElementById('historyModal')?.addEventListener('click', event => {
+    if (event.target?.id === 'historyModal') {
+      closeHistoryModal();
+    }
+  });
 }
 
 // ==========================================
@@ -204,14 +231,10 @@ function setMode(mode) {
 function renderModeUI() {
   const descEl = document.getElementById('modeDesc');
   const descriptions = {
-    strength:
-      '🎯 <strong>Strength:</strong> Heavy compound lifts with <strong>3–6 reps</strong>, <strong>3–5 sets</strong>, and full <strong>120–180s</strong> rest.',
-    muscle_gain:
-      '💪 <strong>Muscle Gain:</strong> Compound lifts plus targeted isolations for <strong>8–12 reps</strong>, <strong>3–4 sets</strong>, and <strong>60–90s</strong> rest.',
-    fat_loss:
-      '🔥 <strong>Fat Loss:</strong> High-density conditioning circuits with <strong>40s work / 15–25s rest</strong> to keep heart rate high.',
-    cardio:
-      '🫀 <strong>Cardio:</strong> Zero-equipment bodyweight HIIT intervals with <strong>1 min work / 25s rest</strong> for aerobic and anaerobic fitness.'
+    strength: `🎯 <strong>Strength:</strong> Heavy ${glossaryInlineButton('compound', 'compound')} lifts — Beginner: <strong>8–12 ${glossaryInlineButton('reps', 'reps')}</strong> to learn the moves. Experienced: <strong>3–6 reps</strong>, heavier weight, <strong>3–5 ${glossaryInlineButton('sets', 'sets')}</strong>, and <strong>120–180s</strong> rest.`,
+    muscle_gain: `💪 <strong>Muscle Gain (${glossaryInlineButton('hypertrophy', 'hypertrophy')}):</strong> ${glossaryInlineButton('compound', 'Compound')} lifts plus targeted isolations for <strong>8–12 ${glossaryInlineButton('reps', 'reps')}</strong>, <strong>3–4 ${glossaryInlineButton('sets', 'sets')}</strong>, and <strong>60–90s</strong> rest (or ${glossaryInlineButton('superset', 'superset')} pairings).`,
+    fat_loss: `🔥 <strong>Fat Loss:</strong> High-energy ${glossaryInlineButton('circuit-style', 'circuit-style')} training with <strong>40s work / 15–25s rest</strong> ${glossaryInlineButton('intervals', 'intervals')} to keep your heart rate up.`,
+    cardio: `🫀 <strong>Cardio:</strong> Zero-equipment bodyweight ${glossaryInlineButton('intervals', 'intervals')} with <strong>1 min work / 25s rest</strong> to build stamina.`
   };
 
   if (descEl) descEl.innerHTML = descriptions[appState.trainingMode] || '';
@@ -233,8 +256,14 @@ function renderModeUI() {
     if (!btn) return;
     const isSelected = appState.trainingMode === m;
     btn.className = isSelected
-      ? 'mode-btn min-h-[44px] py-3 px-2 rounded-xl text-xs font-bold transition-all text-center bg-lime-400 text-zinc-950 shadow-md shadow-lime-400/20'
-      : 'mode-btn min-h-[44px] py-3 px-2 rounded-xl text-xs font-bold transition-all text-center text-zinc-400 hover:text-white';
+      ? 'mode-btn min-h-[44px] py-3 px-3 rounded-xl text-left transition-all bg-lime-400 text-zinc-950 shadow-md shadow-lime-400/20'
+      : 'mode-btn min-h-[44px] py-3 px-3 rounded-xl text-left transition-all text-zinc-300 hover:text-white';
+    const oneLiner = btn.querySelector('.mode-oneliner');
+    if (oneLiner) {
+      oneLiner.className = isSelected
+        ? 'mode-oneliner block text-[11px] font-normal mt-1 leading-snug text-zinc-900'
+        : 'mode-oneliner block text-[11px] font-normal mt-1 leading-snug text-zinc-400';
+    }
     btn.setAttribute('aria-pressed', isSelected.toString());
   });
 }
@@ -251,8 +280,26 @@ function renderDifficultyUI() {
     if (!btn) return;
     const isSelected = appState.difficulty === lvl;
     btn.className = isSelected
-      ? 'diff-btn min-h-[44px] py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-lime-950/70 border-lime-400 text-lime-300 shadow-sm'
-      : 'diff-btn min-h-[44px] py-3 px-3 rounded-xl text-xs font-bold border transition-all bg-[#090a0d] border-zinc-800 text-zinc-400 hover:text-white';
+      ? 'diff-btn min-h-[44px] py-3 px-3.5 rounded-xl text-left border transition-all bg-lime-950/70 border-lime-400 text-lime-300 shadow-sm'
+      : 'diff-btn min-h-[44px] py-3 px-3.5 rounded-xl text-left border transition-all bg-[#090a0d] border-zinc-800 text-zinc-300 hover:text-white';
+    btn.setAttribute('aria-pressed', isSelected.toString());
+  });
+}
+
+function setLoadPreference(load) {
+  appState.loadPreference = load === 'Heavy' ? 'Heavy' : 'Light';
+  persistPreferences();
+  renderLoadPreferenceUI();
+}
+
+function renderLoadPreferenceUI() {
+  ['Light', 'Heavy'].forEach(load => {
+    const btn = document.getElementById(`btnLoad${load}`);
+    if (!btn) return;
+    const isSelected = appState.loadPreference === load;
+    btn.className = isSelected
+      ? 'load-btn min-h-[44px] py-3 px-3.5 rounded-xl text-left border transition-all bg-lime-950/70 border-lime-400 text-lime-300 shadow-sm'
+      : 'load-btn min-h-[44px] py-3 px-3.5 rounded-xl text-left border transition-all bg-[#090a0d] border-zinc-800 text-zinc-300 hover:text-white';
     btn.setAttribute('aria-pressed', isSelected.toString());
   });
 }
@@ -332,13 +379,18 @@ function renderMuscleButtons() {
         : 'bg-[#090a0d] border-zinc-800 hover:border-zinc-700 text-zinc-300'
     }`;
 
+    const parenMatch = /^([^(]+)(\(.+\))$/.exec(m.name);
+    const labelMarkup = parenMatch
+      ? `<span class="block leading-tight">${escapeHtml(parenMatch[1].trim())} <span class="text-[10px] font-normal text-zinc-400">${escapeHtml(parenMatch[2])}</span></span>`
+      : `<span class="truncate">${escapeHtml(m.name)}</span>`;
+
     btn.innerHTML = `
       <div class="w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
         isSel ? 'bg-lime-400 border-lime-400 text-zinc-950' : 'border-zinc-700'
       }">
         ${isSel ? '✓' : ''}
       </div>
-      <span class="truncate">${escapeHtml(m.name)}</span>
+      <div class="min-w-0">${labelMarkup}</div>
     `;
     grid.appendChild(btn);
   });
@@ -562,6 +614,16 @@ function renderBodySvg() {
   });
 }
 
+function getEquipmentMiniDiagramSvg(diagramKey) {
+  if (diagramKey === 'cable') {
+    return `<svg viewBox="0 0 64 48" class="w-12 h-9 shrink-0 text-lime-300" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="6" width="8" height="36" rx="1.5"/><rect x="48" y="6" width="8" height="36" rx="1.5"/><line x1="8" y1="8" x2="56" y2="8"/><circle cx="16" cy="20" r="2.5" fill="currentColor"/><path d="M16 20 L32 28 L28 34"/><circle cx="48" cy="20" r="2.5" fill="currentColor"/><path d="M48 20 L36 28 L40 34"/></svg>`;
+  }
+  if (diagramKey === 'machine') {
+    return `<svg viewBox="0 0 64 48" class="w-12 h-9 shrink-0 text-lime-300" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="10" y="8" width="14" height="32" rx="1.5"/><line x1="12" y1="16" x2="22" y2="16"/><line x1="12" y1="22" x2="22" y2="22"/><line x1="12" y1="28" x2="22" y2="28"/><path d="M28 38 L42 38 L42 22"/><line x1="36" y1="26" x2="52" y2="26"/><line x1="48" y1="12" x2="52" y2="26"/></svg>`;
+  }
+  return `<svg viewBox="0 0 64 48" class="w-12 h-9 shrink-0 text-lime-300" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="8" x2="12" y2="42"/><line x1="52" y1="8" x2="52" y2="42"/><line x1="8" y1="12" x2="56" y2="12"/><line x1="12" y1="28" x2="22" y2="28"/><line x1="42" y1="28" x2="52" y2="28"/></svg>`;
+}
+
 function renderEquipmentUI() {
   const grid = document.getElementById('equipmentGrid');
   if (!grid) return;
@@ -569,15 +631,26 @@ function renderEquipmentUI() {
 
   EQUIPMENT_OPTIONS.forEach(opt => {
     const isChecked = appState.selectedEquipment.includes(opt.key);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.setAttribute('aria-pressed', isChecked.toString());
-    btn.onclick = () => toggleEquipment(opt.key);
-    btn.className = `min-h-[44px] flex items-start gap-3 p-3 rounded-xl border text-xs text-left transition-all ${
+    const card = document.createElement('div');
+    card.className = `rounded-xl border transition-all ${
       isChecked
         ? 'bg-lime-950/60 border-lime-400 text-lime-200'
-        : 'bg-[#090a0d] border-zinc-800 text-zinc-400 hover:text-zinc-200'
+        : 'bg-[#090a0d] border-zinc-800 text-zinc-400'
     }`;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-equipment', opt.key);
+    btn.setAttribute('aria-pressed', isChecked.toString());
+    btn.onclick = () => toggleEquipment(opt.key);
+    btn.className = 'w-full min-h-[44px] flex items-start gap-3 p-3 text-xs text-left';
+
+    let extraGlossaryHtml = '';
+    if (opt.key === 'Pull-Up Bar') {
+      extraGlossaryHtml = ` <span class="text-zinc-500">(${glossaryInlineButton('calisthenics', 'calisthenics')})</span>`;
+    } else if (opt.key === 'Machine') {
+      extraGlossaryHtml = ` <span class="text-zinc-500">(${glossaryInlineButton('selectorized', 'selectorized')} &amp; ${glossaryInlineButton('plate-loaded', 'plate-loaded')})</span>`;
+    }
 
     btn.innerHTML = `
       <div class="w-4 h-4 rounded flex items-center justify-center border shrink-0 mt-0.5 ${
@@ -585,15 +658,45 @@ function renderEquipmentUI() {
       }">
         ${isChecked ? '✓' : ''}
       </div>
-      <div class="min-w-0">
+      <div class="min-w-0 flex-1">
         <span class="block font-bold ${isChecked ? 'text-white' : 'text-zinc-300'}">${escapeHtml(opt.label)}</span>
-        <span class="text-[11px] text-zinc-400 block mt-0.5 leading-tight">${escapeHtml(opt.sub)}</span>
+        <span class="text-[11px] text-zinc-400 block mt-0.5 leading-snug">${escapeHtml(opt.sub)}${extraGlossaryHtml}</span>
       </div>
     `;
-    grid.appendChild(btn);
+    card.appendChild(btn);
+
+    if (opt.visualCue) {
+      const cueRow = document.createElement('div');
+      cueRow.className = 'px-3 pb-2.5 pt-0.5 border-t border-zinc-800/60';
+      const cueToggleId = `equipCueToggle-${opt.key.replace(/\s+/g, '-')}`;
+      const cueBoxId = `equipCueBox-${opt.key.replace(/\s+/g, '-')}`;
+      cueRow.innerHTML = `
+        <button type="button" id="${cueToggleId}" class="text-[11px] font-semibold text-lime-300 hover:text-lime-200 underline decoration-dotted underline-offset-2 py-1" aria-expanded="false">
+          What does this look like?
+        </button>
+        <div id="${cueBoxId}" class="hidden mt-2 p-2.5 rounded-lg bg-[#090a0d] border border-zinc-800 flex items-center gap-2.5 text-[11px] text-zinc-300 leading-snug">
+          ${getEquipmentMiniDiagramSvg(opt.diagramKey)}
+          <span>Look for <strong>${escapeHtml(opt.visualCue)}</strong>.</span>
+        </div>
+      `;
+      card.appendChild(cueRow);
+
+      const toggleBtn = cueRow.querySelector(`#${cueToggleId}`);
+      const cueBox = cueRow.querySelector(`#${cueBoxId}`);
+      toggleBtn?.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!cueBox) return;
+        const willShow = cueBox.classList.contains('hidden');
+        cueBox.classList.toggle('hidden');
+        toggleBtn.setAttribute('aria-expanded', willShow.toString());
+      });
+    }
+
+    grid.appendChild(card);
   });
 
   const isHomeOnly = appState.selectedEquipment.length === 1 && appState.selectedEquipment[0] === 'Bodyweight';
+  const isFullGym = ALL_EQUIPMENT.every(eq => appState.selectedEquipment.includes(eq));
   const subtitleEl = document.getElementById('equipSubtitle');
   if (subtitleEl) {
     subtitleEl.textContent = isHomeOnly
@@ -603,9 +706,18 @@ function renderEquipmentUI() {
 
   const btnHome = document.getElementById('btnHomePreset');
   if (btnHome) {
+    btnHome.setAttribute('aria-pressed', isHomeOnly.toString());
     btnHome.className = isHomeOnly
       ? 'min-h-[44px] text-xs font-semibold px-3 py-2 rounded-lg border border-lime-300 bg-lime-400 text-zinc-950 font-bold'
       : 'min-h-[44px] text-xs font-semibold px-3 py-2 rounded-lg border border-zinc-700 bg-zinc-800/80 text-lime-400 hover:bg-zinc-800';
+  }
+
+  const btnGym = document.getElementById('btnGymPreset');
+  if (btnGym) {
+    btnGym.setAttribute('aria-pressed', isFullGym.toString());
+    btnGym.className = isFullGym
+      ? 'min-h-[44px] text-xs font-semibold px-3 py-2 rounded-lg border border-lime-400/60 bg-lime-950/70 text-lime-300'
+      : 'min-h-[44px] text-xs font-semibold px-3 py-2 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700 text-zinc-300';
   }
 }
 
@@ -620,18 +732,21 @@ function toggleEquipment(key) {
   } else {
     appState.selectedEquipment.push(key);
   }
+  clearError();
   persistPreferences();
   renderEquipmentUI();
 }
 
 function setHomeOnlyPreset() {
+  clearError();
   appState.selectedEquipment = ['Bodyweight'];
   persistPreferences();
   renderEquipmentUI();
 }
 
 function setFullGymPreset() {
-  appState.selectedEquipment = ['Bodyweight', 'Pull-Up Bar', 'Dumbbell', 'Barbell', 'Cable', 'Machine'];
+  clearError();
+  appState.selectedEquipment = [...ALL_EQUIPMENT];
   persistPreferences();
   renderEquipmentUI();
 }
@@ -645,10 +760,24 @@ function renderBodyWeightUI() {
   }
 }
 
+function renderStreakUI() {
+  const stats = storageManager.getCompletionStats();
+  const totalEl = document.getElementById('streakTotalCompleted');
+  const weeklyEl = document.getElementById('streakWeeklyGoal');
+  if (totalEl) {
+    totalEl.textContent = `${stats.totalCompleted} ${stats.totalCompleted === 1 ? 'workout' : 'workouts'} completed`;
+  }
+  if (weeklyEl) {
+    weeklyEl.textContent = `${stats.thisWeekCount} of ${stats.weeklyGoal} this week`;
+  }
+}
+
 function renderConfigUI() {
+  renderStreakUI();
   renderDurationUI();
   renderModeUI();
   renderDifficultyUI();
+  renderLoadPreferenceUI();
   updateMuscleUI();
   renderEquipmentUI();
   renderBodyWeightUI();
@@ -659,6 +788,7 @@ function persistPreferences() {
     durationMinutes: appState.durationMinutes,
     trainingMode: appState.trainingMode,
     difficulty: appState.difficulty,
+    loadPreference: appState.loadPreference,
     bodyWeightKg: appState.bodyWeightKg,
     selectedMuscles: appState.selectedMuscles,
     selectedEquipment: appState.selectedEquipment
@@ -693,6 +823,7 @@ function generateAndDisplayRoutine(previousExerciseIds = []) {
       selectedEquipment: appState.selectedEquipment,
       difficulty: appState.difficulty,
       trainingMode: appState.trainingMode,
+      loadPreference: appState.loadPreference,
       previousExerciseIds,
       recentHistoryCounts: getRecentHistoryCounts()
     });
@@ -744,6 +875,62 @@ function renderResults() {
     countEl.textContent = `Planned Exercise Order (${routine.exercises.length} Exercises)`;
   }
 
+  const { warmUp, coolDown } =
+    routine.warmUp && routine.coolDown ? routine : buildWarmUpAndCoolDown(routine);
+
+  const warmUpEl = document.getElementById('warmUpContainer');
+  if (warmUpEl && warmUp) {
+    warmUpEl.innerHTML = `
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+          <span aria-hidden="true">🔥</span>
+          <span>5-Minute Warm-Up</span>
+        </h2>
+        <span class="text-[11px] font-mono text-lime-300 font-semibold">Before your first set · ~5 mins</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        ${warmUp.steps
+          .map(
+            (step, sIdx) => `
+          <div class="p-3 rounded-2xl bg-[#090a0d] border border-zinc-800 space-y-1">
+            <span class="text-[11px] font-mono font-bold text-lime-400 block">${sIdx + 1}. ${escapeHtml(step.title)}</span>
+            <p class="text-xs text-zinc-300 leading-relaxed">${escapeHtml(step.detail)}</p>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
+  const coolDownEl = document.getElementById('coolDownContainer');
+  if (coolDownEl && coolDown) {
+    coolDownEl.innerHTML = `
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <h2 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+          <span aria-hidden="true">🧘</span>
+          <span>3–5 Minute Cool-Down</span>
+        </h2>
+        <span class="text-[11px] font-mono text-lime-300 font-semibold">After your last set · Tailored stretches</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        ${coolDown.stretches
+          .map(
+            st => `
+          <div class="p-3 rounded-2xl bg-[#090a0d] border border-zinc-800 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-white">${escapeHtml(st.name)}</span>
+              <span class="text-[10px] font-mono text-lime-300 shrink-0">${escapeHtml(st.muscleName)}</span>
+            </div>
+            <p class="text-xs text-zinc-400 leading-relaxed">${escapeHtml(st.cue)}</p>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
   const container = document.getElementById('exerciseListContainer');
   if (!container) return;
   container.innerHTML = '';
@@ -752,6 +939,12 @@ function renderResults() {
     const ex = item.exercise;
     const patternInfo = getExerciseMovementPattern(ex);
     const cardTierLabel = ex.difficulty === 'Beginner' ? 'Beginner' : 'Experienced';
+    const plainPatternKey = getPlainPatternGlossaryKey(ex.movementPattern || patternInfo.pattern);
+    const patternTriggerMarkup = plainPatternKey
+      ? glossaryInlineButton(plainPatternKey, patternInfo.subType || patternInfo.label)
+      : escapeHtml(patternInfo.subType || patternInfo.label);
+    const tempoVal = ex.tempo || '3-1-1';
+    const progression = storageManager.getExerciseProgressionSummary(ex.id, item.customReps, ex.equipment);
 
     const card = document.createElement('article');
     card.className = 'p-4 sm:p-5 rounded-3xl bg-[#12151b] border border-zinc-800 space-y-4 shadow-lg';
@@ -764,12 +957,17 @@ function renderResults() {
           </span>
           <div class="min-w-0">
             <div class="flex items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-lime-400 flex-wrap">
-              <span class="font-bold text-lime-300">✦ ${escapeHtml(patternInfo.subType || patternInfo.label)}</span>
+              <span class="font-bold text-lime-300">✦ ${patternTriggerMarkup}</span>
               <span aria-hidden="true" class="text-zinc-600">·</span>
               <span>${escapeHtml(cardTierLabel)}</span>
+              ${
+                ex.mechanics === 'Compound'
+                  ? `<span aria-hidden="true" class="text-zinc-600">·</span><span>${glossaryInlineButton('compound', 'Compound')}</span>`
+                  : ''
+              }
               <span aria-hidden="true" class="text-zinc-600">·</span>
               <span class="${item.isTimed ? 'text-lime-400 font-bold' : 'text-lime-300 font-bold'}">
-                ${item.isTimed ? 'Timed Interval' : 'Rep Protocol'}
+                ${item.isTimed ? glossaryInlineButton('intervals', 'Timed Interval') : 'Rep Protocol'}
               </span>
               <span aria-hidden="true" class="text-zinc-600">·</span>
               <span class="text-[10px] text-zinc-400">${escapeHtml(ex.equipment)}</span>
@@ -787,7 +985,11 @@ function renderResults() {
               ${item.isTimed ? 'Duration' : 'Prescription'}
             </span>
             <div class="text-sm font-black font-mono text-lime-300">
-              ${item.customSets} sets × ${escapeHtml(item.customReps)}
+              ${item.customSets} ${glossaryInlineButton('sets', 'sets')} × ${
+                item.isTimed
+                  ? escapeHtml(item.customReps)
+                  : `${escapeHtml(item.customReps.replace(/\s*reps$/i, ''))} ${glossaryInlineButton('reps', 'reps')}`
+              }
             </div>
           </div>
           <div class="py-2 px-3 rounded-xl bg-[#090a0d] border border-zinc-800 text-center">
@@ -802,29 +1004,129 @@ function renderResults() {
       </div>
 
       <div class="flex items-center justify-between gap-2 flex-wrap">
-        <button type="button" id="btnToggleAnim-${idx}" class="min-h-[44px] text-xs font-mono font-bold flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#090a0d] border border-zinc-800 text-lime-300 hover:border-lime-400/60 hover:bg-zinc-900 transition-all" aria-expanded="false">
-          <span aria-hidden="true">🎬</span> <span id="toggleAnimText-${idx}">Know your form</span>
-        </button>
-        <span class="text-[11px] font-mono text-zinc-400">${escapeHtml(ex.tempo || '3-1-1')} Tempo · ${escapeHtml(ex.laterality || 'bilateral')}</span>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" id="btnToggleAnim-${idx}" class="min-h-[44px] text-xs font-mono font-bold flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#090a0d] border border-zinc-800 text-lime-300 hover:border-lime-400/60 hover:bg-zinc-900 transition-all" aria-expanded="false">
+            <span aria-hidden="true">🎬</span> <span id="toggleAnimText-${idx}">Know your form</span>
+          </button>
+          <button type="button" id="btnSwapEx-${idx}" class="min-h-[44px] text-xs font-semibold flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-lime-400/60 hover:text-lime-300 transition-all" aria-expanded="false">
+            <span aria-hidden="true">⇄</span> <span>Swap</span>
+          </button>
+          <button type="button" id="btnCantDo-${idx}" class="min-h-[44px] text-xs text-zinc-400 hover:text-lime-300 underline underline-offset-2 px-1.5 py-2 transition-colors">
+            Can't do this?
+          </button>
+        </div>
+        <span class="text-[11px] font-mono text-zinc-400">${glossaryInlineButton('tempo', `${tempoVal} Tempo`, tempoVal)} · ${escapeHtml(ex.laterality || 'bilateral')}</span>
+      </div>
+
+      <!-- Inline Swap Picker (1 Easier, 1 Harder) -->
+      <div id="swapDrawer-${idx}" class="hidden p-3.5 rounded-2xl bg-[#090a0d] border border-lime-400/40 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-white">Pick a replacement (${escapeHtml(routine.difficulty)} · matching your gear)</span>
+          <button type="button" id="btnCloseSwap-${idx}" class="min-h-[36px] px-2.5 py-1 rounded-lg text-xs text-zinc-400 hover:text-white bg-zinc-900">Close</button>
+        </div>
+        <div id="swapOptions-${idx}" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
       </div>
 
       <!-- Expandable Animated Visualizer Mount -->
       <div id="visWrapper-${idx}" class="hidden pt-1"></div>
 
-      <div class="p-3 rounded-xl bg-[#090a0d]/90 border border-zinc-800 text-xs text-zinc-300 leading-relaxed">
-        <strong class="text-lime-300 block mb-0.5">${routine.difficulty === 'Beginner' ? 'Form Cues:' : 'Form Cue:'}</strong>
-        ${escapeHtml(item.notes || ex.coachingCues[0] || 'Focus on controlled eccentric lowering.')}
+      <div class="p-3 rounded-xl bg-[#090a0d]/90 border border-zinc-800 text-xs text-zinc-300 leading-relaxed space-y-1.5">
+        <div>
+          <strong class="text-lime-300 block mb-0.5">${routine.difficulty === 'Beginner' ? 'Form Cues:' : 'Form Cue:'}</strong>
+          ${escapeHtml(item.notes || ex.coachingCues[0] || 'Focus on controlled eccentric lowering.')}
+        </div>
+        <div class="pt-1.5 border-t border-zinc-800/80 text-[11px] text-lime-200/90">
+          <strong class="text-lime-400">Effort cue (${escapeHtml(routine.loadPreference || appState.loadPreference || 'Light')}):</strong>
+          ${escapeHtml(
+            (routine.loadPreference || appState.loadPreference) === 'Heavy'
+              ? 'The last couple of reps should feel hard, but never at the cost of form.'
+              : 'Finish every set feeling you had a few reps left.'
+          )}
+        </div>
       </div>
+
+      ${
+        progression
+          ? `
+        <div class="p-3 rounded-xl bg-lime-950/30 border border-lime-400/30 text-xs space-y-1">
+          <div class="font-mono font-bold text-lime-300">${escapeHtml(progression.lastTimeText)}</div>
+          <div class="text-zinc-300 leading-relaxed">${escapeHtml(progression.nextTimeSuggestion)}</div>
+        </div>
+      `
+          : ''
+      }
 
       <div class="space-y-1.5">
         <span class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block font-semibold">
-          Log Completed Sets:
+          Log Completed ${glossaryInlineButton('sets', 'Sets')}:
         </span>
         <div class="flex flex-wrap gap-2" id="setsWrapper-${idx}"></div>
       </div>
     `;
 
     container.appendChild(card);
+
+    // Swap Drawer Logic
+    const swapBtn = document.getElementById(`btnSwapEx-${idx}`);
+    const cantDoBtn = document.getElementById(`btnCantDo-${idx}`);
+    const closeSwapBtn = document.getElementById(`btnCloseSwap-${idx}`);
+    const swapDrawer = document.getElementById(`swapDrawer-${idx}`);
+    const swapOptionsEl = document.getElementById(`swapOptions-${idx}`);
+
+    const toggleSwapDrawer = (forceOpen = null) => {
+      if (!swapDrawer || !swapOptionsEl) return;
+      const isHidden = swapDrawer.classList.contains('hidden');
+      const openNow = forceOpen !== null ? forceOpen : isHidden;
+      if (!openNow) {
+        swapDrawer.classList.add('hidden');
+        swapBtn?.setAttribute('aria-expanded', 'false');
+        return;
+      }
+
+      const { easier, harder } = getSwapAlternatives(ex, {
+        selectedEquipment: routine.selectedEquipment || appState.selectedEquipment,
+        difficulty: routine.difficulty,
+        excludeIds: routine.exercises.map(i => i.exercise.id)
+      });
+
+      const choices = [
+        easier ? { label: 'Easier option', badgeClass: 'text-lime-300 bg-lime-950 border-lime-500/40', alt: easier } : null,
+        harder ? { label: 'Harder option', badgeClass: 'text-amber-300 bg-amber-950/60 border-amber-500/40', alt: harder } : null
+      ].filter(Boolean);
+
+      if (choices.length === 0) {
+        swapOptionsEl.innerHTML =
+          '<p class="text-xs text-zinc-400 col-span-2">No other exercises match your selected gear and level for this slot.</p>';
+      } else {
+        swapOptionsEl.innerHTML = '';
+        choices.forEach(({ label, badgeClass, alt }) => {
+          const optBtn = document.createElement('button');
+          optBtn.type = 'button';
+          optBtn.className =
+            'min-h-[44px] p-3 rounded-xl bg-[#12151b] border border-zinc-800 hover:border-lime-400 text-left transition-all space-y-1';
+          optBtn.innerHTML = `
+            <span class="inline-block text-[10px] font-mono uppercase px-2 py-0.5 rounded border ${badgeClass} font-bold">${escapeHtml(label)}</span>
+            <span class="text-xs font-bold text-white block">${escapeHtml(alt.name)}</span>
+            <span class="text-[11px] text-zinc-400 block">${escapeHtml(alt.equipment)} · ${escapeHtml(alt.primaryMuscles.map(m => MUSCLES[m]?.commonName || m).join(', '))}</span>
+          `;
+          optBtn.onclick = () => {
+            appState.currentRoutine = swapRoutineExercise(appState.currentRoutine, idx, alt);
+            storageManager.saveActiveRoutine(appState.currentRoutine);
+            renderResults();
+            const live = document.getElementById('appLiveRegion');
+            if (live) live.textContent = `Swapped exercise ${idx + 1} to ${alt.name}.`;
+          };
+          swapOptionsEl.appendChild(optBtn);
+        });
+      }
+
+      swapDrawer.classList.remove('hidden');
+      swapBtn?.setAttribute('aria-expanded', 'true');
+    };
+
+    swapBtn?.addEventListener('click', () => toggleSwapDrawer());
+    cantDoBtn?.addEventListener('click', () => toggleSwapDrawer(true));
+    closeSwapBtn?.addEventListener('click', () => toggleSwapDrawer(false));
 
     // Toggle interactive animation visualizer
     const toggleBtn = document.getElementById(`btnToggleAnim-${idx}`);
@@ -849,10 +1151,18 @@ function renderResults() {
       }
     });
 
-    // Render interactive checkboxes
+    // Render interactive checkboxes + any logged reps/weight
     const setsWrapper = document.getElementById(`setsWrapper-${idx}`);
     if (setsWrapper) {
       item.completedSets.forEach((done, sIdx) => {
+        const logged = Array.isArray(item.loggedSets) ? item.loggedSets[sIdx] : null;
+        let logDetail = '';
+        if (logged && (logged.reps !== null && logged.reps !== undefined)) {
+          logDetail =
+            logged.weightKg !== null && logged.weightKg !== undefined
+              ? ` · ${logged.reps}×${logged.weightKg}kg`
+              : ` · ${logged.reps}r`;
+        }
         const setBtn = document.createElement('button');
         setBtn.type = 'button';
         setBtn.setAttribute('aria-pressed', done.toString());
@@ -867,7 +1177,7 @@ function renderResults() {
           }">
             ${done ? '✓' : ''}
           </div>
-          <span>Set ${sIdx + 1}</span>
+          <span>Set ${sIdx + 1}${escapeHtml(logDetail)}</span>
         `;
         setBtn.onclick = () => {
           item.completedSets[sIdx] = !item.completedSets[sIdx];
@@ -979,6 +1289,102 @@ function run1RMCalculation() {
 }
 
 // ==========================================
+// WORKOUT HISTORY MODAL
+// ==========================================
+function formatSessionDate(session) {
+  const raw = session.timestamp || session.dateIso;
+  const date = raw ? new Date(raw) : new Date();
+  if (Number.isNaN(date.getTime())) return 'Recent session';
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+}
+
+function formatLoggedSetSummary(sets) {
+  if (!Array.isArray(sets) || sets.length === 0) {
+    return 'No sets logged';
+  }
+  return sets
+    .map((s, i) => {
+      const hasReps = Number.isFinite(s?.reps) && s.reps > 0;
+      const hasWeight = Number.isFinite(s?.weightKg) && s.weightKg > 0;
+      if (hasWeight && hasReps) return `${s.weightKg} kg × ${s.reps}`;
+      if (hasReps) return `${s.reps} reps`;
+      return `Set ${i + 1} ✓`;
+    })
+    .join(', ');
+}
+
+function openHistoryModal() {
+  const modal = document.getElementById('historyModal');
+  const listEl = document.getElementById('historySessionsList');
+  const subtitleEl = document.getElementById('historySummarySubtitle');
+  if (!modal || !listEl) return;
+
+  const sessions = storageManager.getCompletedSessions();
+  const stats = storageManager.getCompletionStats();
+  if (subtitleEl) {
+    subtitleEl.textContent = `${stats.totalCompleted} ${stats.totalCompleted === 1 ? 'workout' : 'workouts'} completed · ${stats.thisWeekCount} of ${stats.weeklyGoal} this week`;
+  }
+
+  if (sessions.length === 0) {
+    listEl.innerHTML = `
+      <div class="p-5 rounded-2xl bg-[#090a0d] border border-zinc-800 text-center space-y-1.5">
+        <p class="text-sm font-bold text-white">No completed workouts logged yet</p>
+        <p class="text-xs text-zinc-400 leading-relaxed">Finish a session inside the Guided Workout Player and your exercises, reps, and weights will appear here.</p>
+      </div>
+    `;
+  } else {
+    listEl.innerHTML = sessions
+      .map(sess => {
+        const exRows = (sess.exercises || [])
+          .map(
+            ex => `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 py-1.5 border-t border-zinc-800/70 text-xs">
+              <span class="font-semibold text-zinc-200">${escapeHtml(ex.name || 'Exercise')}</span>
+              <span class="font-mono text-[11px] text-lime-300">${escapeHtml(formatLoggedSetSummary(ex.sets))}</span>
+            </div>
+          `
+          )
+          .join('');
+
+        return `
+          <article class="p-4 rounded-2xl bg-[#090a0d] border border-zinc-800 space-y-2.5">
+            <div class="flex items-start justify-between gap-2 flex-wrap">
+              <div>
+                <span class="text-[11px] font-mono text-lime-400 font-bold block">${escapeHtml(formatSessionDate(sess))} · ${escapeHtml(sess.modeDisplay || sess.trainingMode || 'Workout')}</span>
+                <h4 class="text-sm font-bold text-white">${escapeHtml(sess.title || 'Knewbie Workout')}</h4>
+              </div>
+              <span class="text-[11px] font-mono text-zinc-400 px-2 py-1 rounded-lg bg-[#12151b] border border-zinc-800">
+                ${escapeHtml(sess.difficulty || 'Beginner')} · ${formatSeconds(sess.durationSeconds || 0)}
+              </span>
+            </div>
+            <div>${exRows}</div>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  modal.classList.remove('hidden');
+  document.body.classList.add('overflow-hidden');
+}
+
+function closeHistoryModal() {
+  const modal = document.getElementById('historyModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  const playerOpen = !document.getElementById('playerModal')?.classList.contains('hidden');
+  const calcOpen = !document.getElementById('calculatorModal')?.classList.contains('hidden');
+  const glossaryOpen = !document.getElementById('glossaryModal')?.classList.contains('hidden');
+  if (!playerOpen && !calcOpen && !glossaryOpen) {
+    document.body.classList.remove('overflow-hidden');
+  }
+}
+
+// ==========================================
 // APP DATA RESET & ERROR HANDLING
 // ==========================================
 function showResetConfirm() {
@@ -1009,6 +1415,7 @@ function confirmResetAppData() {
     durationMinutes: 45,
     trainingMode: 'strength',
     difficulty: 'Experienced',
+    loadPreference: 'Light',
     bodyWeightKg: null,
     selectedMuscles: [],
     selectedEquipment: [...ALL_EQUIPMENT],

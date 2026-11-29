@@ -8,7 +8,7 @@ export const MUSCLES = {
   chest: {
     id: 'chest',
     name: 'Chest (Pectorals)',
-    commonName: 'Pectorals',
+    commonName: 'Chest',
     category: 'upper',
     primaryFunction: 'Horizontal adduction and flexion of the shoulder joint.'
   },
@@ -21,7 +21,7 @@ export const MUSCLES = {
   },
   upper_back: {
     id: 'upper_back',
-    name: 'Upper Back & Rhomboids',
+    name: 'Upper Back (Rhomboids)',
     commonName: 'Upper Back',
     category: 'upper',
     primaryFunction: 'Scapular retraction, elevation, and downward rotation.'
@@ -29,27 +29,27 @@ export const MUSCLES = {
   traps: {
     id: 'traps',
     name: 'Traps (Trapezius)',
-    commonName: 'Trapezius',
+    commonName: 'Traps',
     category: 'upper',
     primaryFunction: 'Scapular elevation, upward rotation, and thoracic extension.'
   },
   shoulders: {
     id: 'shoulders',
-    name: 'Deltoids (Shoulders)',
+    name: 'Shoulders (Deltoids)',
     commonName: 'Shoulders',
     category: 'upper',
     primaryFunction: 'Multi-planar arm abduction, flexion, and horizontal abduction.'
   },
   biceps: {
     id: 'biceps',
-    name: 'Biceps Brachii',
+    name: 'Biceps (Biceps Brachii)',
     commonName: 'Biceps',
     category: 'upper',
     primaryFunction: 'Elbow flexion and forearm supination.'
   },
   triceps: {
     id: 'triceps',
-    name: 'Triceps Brachii',
+    name: 'Triceps (Triceps Brachii)',
     commonName: 'Triceps',
     category: 'upper',
     primaryFunction: 'Elbow extension and long head shoulder extension.'
@@ -63,14 +63,14 @@ export const MUSCLES = {
   },
   abs: {
     id: 'abs',
-    name: 'Abdominals & Core',
+    name: 'Abs (Abdominals & Core)',
     commonName: 'Abs',
     category: 'core',
     primaryFunction: 'Spinal flexion, anti-extension, and intra-abdominal bracing.'
   },
   obliques: {
     id: 'obliques',
-    name: 'Obliques',
+    name: 'Side Abs (Obliques)',
     commonName: 'Obliques',
     category: 'core',
     primaryFunction: 'Thoracic rotation and lateral spinal flexion.'
@@ -84,21 +84,21 @@ export const MUSCLES = {
   },
   glutes: {
     id: 'glutes',
-    name: 'Glutes (Maximus & Medius)',
+    name: 'Glutes (Gluteus)',
     commonName: 'Glutes',
     category: 'lower',
     primaryFunction: 'Hip extension, abduction, and external rotation.'
   },
   quadriceps: {
     id: 'quadriceps',
-    name: 'Quadriceps',
+    name: 'Quads (Quadriceps)',
     commonName: 'Quads',
     category: 'lower',
     primaryFunction: 'Knee extension and hip flexion (rectus femoris).'
   },
   hamstrings: {
     id: 'hamstrings',
-    name: 'Hamstrings',
+    name: 'Hamstrings (Back of Thigh)',
     commonName: 'Hamstrings',
     category: 'lower',
     primaryFunction: 'Knee flexion and hip extension.'
@@ -116,42 +116,48 @@ export const EQUIPMENT_OPTIONS = [
   {
     key: 'Bodyweight',
     label: 'Bodyweight (At-Home / Zero Equipment)',
-    sub: 'Floor & zero accessories — 100% home friendly',
+    sub: 'Floor exercises using just your own body weight — 100% home friendly',
     isHomeFriendly: true,
     requiresHardware: false
   },
   {
     key: 'Pull-Up Bar',
     label: 'Pull-Up Bar & Dip Station',
-    sub: 'Calisthenics fixtures (uncheck for pure zero-equipment home)',
+    sub: 'A bar you hang from, usually on a frame or in a doorway (uncheck for zero-equipment home)',
+    visualCue: 'a bar you hang from, usually on a frame or in a doorway',
+    diagramKey: 'pullup_bar',
     isHomeFriendly: false,
     requiresHardware: true
   },
   {
     key: 'Dumbbell',
     label: 'Dumbbells',
-    sub: 'Adjustable or fixed hex dumbbells',
+    sub: 'Hand-held weights (one in each hand, fixed or adjustable)',
     isHomeFriendly: true,
     requiresHardware: true
   },
   {
     key: 'Barbell',
     label: 'Barbell & Rack',
-    sub: 'Olympic barbell, bench, and squat rack',
+    sub: 'Long metal bar you slide round plates onto, with a bench or squat rack',
     isHomeFriendly: false,
     requiresHardware: true
   },
   {
     key: 'Cable',
     label: 'Cable Machine',
-    sub: 'Dual adjustable pulleys & cables',
+    sub: 'The tall machine with adjustable pulleys and handles — ask gym staff to point it out',
+    visualCue: 'the tall machine with adjustable pulleys and handles — ask gym staff to point it out',
+    diagramKey: 'cable',
     isHomeFriendly: false,
     requiresHardware: true
   },
   {
     key: 'Machine',
     label: 'Gym Machines',
-    sub: 'Plate-loaded & selectorized machines',
+    sub: 'The big fixed machines you sit in and push or pull — one machine, one movement',
+    visualCue: 'the big fixed machines you sit in and push or pull — one machine, one movement',
+    diagramKey: 'machine',
     isHomeFriendly: false,
     requiresHardware: true
   }

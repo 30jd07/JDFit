@@ -5,6 +5,7 @@
 
 import { formatSeconds, soundFx, escapeHtml, calculateEstimatedCalories } from './utils.js';
 import { mountExerciseVisualizer, getExerciseMovementPattern } from './exerciseVisualizer.js';
+import { glossaryInlineButton, getPlainPatternGlossaryKey } from './glossary.js';
 
 export class WorkoutPlayer {
   /**
@@ -18,6 +19,7 @@ export class WorkoutPlayer {
    * @param {Function} [options.getBodyWeightKg]
    * @param {number|null} [options.bodyWeightKg]
    * @param {Function} options.onSessionUpdate
+   * @param {Function} [options.onWorkoutComplete]
    */
   constructor(options) {
     this.modalEl = options.modalElement;
@@ -29,14 +31,16 @@ export class WorkoutPlayer {
     this.getBodyWeightKg = typeof options.getBodyWeightKg === 'function' ? options.getBodyWeightKg : null;
     this.bodyWeightKg = options.bodyWeightKg ?? null;
     this.onSessionUpdate = options.onSessionUpdate || (() => {});
+    this.onWorkoutComplete = typeof options.onWorkoutComplete === 'function' ? options.onWorkoutComplete : null;
 
     this.routine = null;
     this.currentExerciseIndex = 0;
     this.currentSetIndex = 0;
-    this.phase = 'exercise'; // 'exercise' | 'rest' | 'finished'
+    this.phase = 'exercise'; // 'exercise' | 'log_set' | 'rest' | 'finished'
     this.secondsRemaining = 0;
     this.totalSeconds = 0;
     this.isPaused = false;
+    this.hasSavedSession = false;
     this.activeVisualizer = null;
 
     this.stopwatchInterval = null;
@@ -58,6 +62,7 @@ export class WorkoutPlayer {
     this.phase = 'exercise';
     this.totalSeconds = 0;
     this.isPaused = false;
+    this.hasSavedSession = false;
 
     if (this.titleEl) {
       this.titleEl.textContent = routine.title;
@@ -177,11 +182,61 @@ export class WorkoutPlayer {
     }
   }
 
+  _getDefaultRepsForItem(item) {
+    if (!item) return 10;
+    const prevLogged = Array.isArray(item.loggedSets)
+      ? [...item.loggedSets].reverse().find(s => s && Number.isFinite(s.reps) && s.reps > 0)
+      : null;
+    if (prevLogged) return prevLogged.reps;
+    if (item.isTimed) return '';
+    const nums = String(item.customReps || '').match(/\d+/g);
+    if (nums && nums.length > 0) {
+      return parseInt(nums[nums.length - 1], 10);
+    }
+    return 10;
+  }
+
+  _getPreviousWeightForItem(item) {
+    if (!item || !Array.isArray(item.loggedSets)) return '';
+    const prevLogged = [...item.loggedSets].reverse().find(s => s && Number.isFinite(s.weightKg) && s.weightKg > 0);
+    return prevLogged ? prevLogged.weightKg : '';
+  }
+
   completeSet() {
-    const item = this.routine.exercises[this.currentExerciseIndex];
+    const item = this.routine?.exercises?.[this.currentExerciseIndex];
     if (!item) return;
 
+    if (this.countdownInterval) clearInterval(this.countdownInterval);
     soundFx.playChime();
+    this.phase = 'log_set';
+    this._announce(`Set ${this.currentSetIndex + 1} complete. Log how many reps you did.`);
+    this.render();
+  }
+
+  submitSetLog(repsInput, weightKgInput = null) {
+    const item = this.routine?.exercises?.[this.currentExerciseIndex];
+    if (!item) return;
+
+    const isBodyweight = item.exercise?.equipment === 'Bodyweight';
+    const parsedReps = repsInput !== '' && repsInput !== null && repsInput !== undefined ? parseInt(repsInput, 10) : null;
+    const reps = Number.isFinite(parsedReps) && parsedReps > 0 ? parsedReps : null;
+
+    let weightKg = null;
+    if (!isBodyweight && weightKgInput !== '' && weightKgInput !== null && weightKgInput !== undefined) {
+      const parsedWeight = parseFloat(weightKgInput);
+      if (Number.isFinite(parsedWeight) && parsedWeight > 0) {
+        weightKg = Math.round(parsedWeight * 10) / 10;
+      }
+    }
+
+    if (!Array.isArray(item.loggedSets)) {
+      item.loggedSets = new Array(item.customSets).fill(null);
+    }
+    item.loggedSets[this.currentSetIndex] = {
+      setIndex: this.currentSetIndex,
+      reps,
+      weightKg
+    };
     item.completedSets[this.currentSetIndex] = true;
     this.onSessionUpdate(this.routine);
 
@@ -194,6 +249,10 @@ export class WorkoutPlayer {
     }
 
     this._setupPhase('rest', this.currentExerciseIndex, this.currentSetIndex);
+  }
+
+  skipSetLog() {
+    this.submitSetLog(null, null);
   }
 
   skipRest() {
@@ -226,14 +285,64 @@ export class WorkoutPlayer {
   }
 
   skipExercise() {
+    if (!this.routine || !Array.isArray(this.routine.exercises)) return;
     if (this.currentExerciseIndex < this.routine.exercises.length - 1) {
       this._setupPhase('exercise', this.currentExerciseIndex + 1, 0);
+    } else {
+      this._finishWorkout();
     }
+  }
+
+  _buildSessionSnapshot() {
+    if (!this.routine) return null;
+    const exercises = (this.routine.exercises || []).map(item => {
+      const sets = [];
+      const count = item.customSets || (item.completedSets ? item.completedSets.length : 0);
+      for (let i = 0; i < count; i++) {
+        const logged = Array.isArray(item.loggedSets) ? item.loggedSets[i] : null;
+        const done = Boolean(item.completedSets?.[i]);
+        if (logged || done) {
+          sets.push({
+            setIndex: i,
+            reps: logged?.reps ?? null,
+            weightKg: logged?.weightKg ?? null
+          });
+        }
+      }
+      return {
+        id: item.exercise?.id,
+        name: item.exercise?.name,
+        equipment: item.exercise?.equipment,
+        customSets: item.customSets,
+        customReps: item.customReps,
+        isTimed: Boolean(item.isTimed),
+        sets
+      };
+    });
+
+    return {
+      routineId: this.routine.id,
+      timestamp: Date.now(),
+      dateIso: new Date().toISOString(),
+      title: this.routine.title,
+      trainingMode: this.routine.trainingMode,
+      modeDisplay: this.routine.modeDisplay || this.routine.trainingMode,
+      difficulty: this.routine.difficulty,
+      durationSeconds: this.totalSeconds,
+      exercises
+    };
   }
 
   _finishWorkout() {
     this.phase = 'finished';
     this._clearIntervals();
+    if (!this.hasSavedSession && this.onWorkoutComplete) {
+      const snapshot = this._buildSessionSnapshot();
+      if (snapshot) {
+        this.hasSavedSession = true;
+        this.onWorkoutComplete(snapshot);
+      }
+    }
     soundFx.playVictoryFanfare();
     this._announce('Congratulations! You have completed the entire workout session.');
     this.render();
@@ -307,6 +416,11 @@ export class WorkoutPlayer {
           </div>
 
           <p class="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+            Estimated from your weight (${burn.effectiveWeightKg} kg) and your actual workout time using
+            <button type="button" data-glossary="METs" class="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-lime-400/15 border border-lime-400/40 text-lime-300 font-semibold underline decoration-dotted underline-offset-2 hover:bg-lime-400/25 min-h-[28px]">METs</button>
+            (metabolic effort values) — an estimate, not a measurement.
+          </p>
+          <p class="text-[11px] text-zinc-500 max-w-md mx-auto leading-relaxed">
             Estimate based on your weight and how long the session took — your actual burn varies with effort and rest.
           </p>
         </div>
@@ -321,6 +435,90 @@ export class WorkoutPlayer {
       if (typeof document !== 'undefined') {
         const btn = document.getElementById('btnFinishPlayer');
         if (btn) btn.onclick = () => this.close();
+      }
+      return;
+    }
+
+    // Log Set Phase (quick 1-2 tap prompt after Complete Set)
+    if (this.phase === 'log_set') {
+      this._cleanupVisualizer();
+      const item = this.routine.exercises[this.currentExerciseIndex];
+      const ex = item.exercise;
+      const isWeighted = ex.equipment !== 'Bodyweight';
+      const isLastSet = this.currentSetIndex >= item.customSets - 1;
+      const isLastEx = this.currentExerciseIndex >= this.routine.exercises.length - 1;
+      const defaultReps = this._getDefaultRepsForItem(item);
+      const prevWeight = this._getPreviousWeightForItem(item);
+
+      this.bodyEl.innerHTML = `
+        <div class="p-4 sm:p-6 rounded-3xl bg-[#090a0d] border border-lime-400/40 space-y-4">
+          <div class="space-y-1">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-lime-400 font-bold block">
+              Set ${this.currentSetIndex + 1} of ${item.customSets} Complete ✓
+            </span>
+            <h3 class="text-lg font-bold text-white break-words">Log ${escapeHtml(ex.name)}</h3>
+            <p class="text-xs text-zinc-400">Save what you actually did so Knewbie can track your progress.</p>
+          </div>
+
+          <div class="grid grid-cols-1 ${isWeighted ? 'sm:grid-cols-2' : ''} gap-3">
+            <div>
+              <label for="playerLogReps" class="text-xs font-semibold text-zinc-200 block mb-1.5">
+                How many reps did you do?
+              </label>
+              <input
+                type="number"
+                id="playerLogReps"
+                inputmode="numeric"
+                min="1"
+                step="1"
+                value="${escapeHtml(String(defaultReps))}"
+                placeholder="Reps completed"
+                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#12151b] border border-zinc-700 text-base font-mono text-white focus:outline-none focus:border-lime-400"
+              />
+            </div>
+
+            ${
+              isWeighted
+                ? `
+              <div>
+                <label for="playerLogWeightKg" class="text-xs font-semibold text-zinc-200 block mb-1.5">
+                  What weight (kg)?
+                </label>
+                <input
+                  type="number"
+                  id="playerLogWeightKg"
+                  inputmode="decimal"
+                  min="0"
+                  step="any"
+                  value="${escapeHtml(String(prevWeight))}"
+                  placeholder="Optional (kg)"
+                  class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#12151b] border border-zinc-700 text-base font-mono text-white focus:outline-none focus:border-lime-400"
+                />
+              </div>
+            `
+                : ''
+            }
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <button type="button" id="btnSaveSetLog" class="flex-1 min-h-[48px] px-5 py-3 rounded-xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-xs uppercase tracking-wider shadow-lg shadow-lime-400/20 transition-all">
+              ${isLastSet && isLastEx ? 'Save & Finish Workout 🏆' : 'Save & Start Rest ➔'}
+            </button>
+            <button type="button" id="btnSkipSetLog" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition-colors">
+              Skip Logging
+            </button>
+          </div>
+        </div>
+      `;
+
+      this.footerEl.innerHTML = '';
+      if (typeof document !== 'undefined') {
+        document.getElementById('btnSaveSetLog')?.addEventListener('click', () => {
+          const repsVal = document.getElementById('playerLogReps')?.value ?? '';
+          const weightVal = document.getElementById('playerLogWeightKg')?.value ?? '';
+          this.submitSetLog(repsVal, weightVal);
+        });
+        document.getElementById('btnSkipSetLog')?.addEventListener('click', () => this.skipSetLog());
       }
       return;
     }
@@ -353,9 +551,11 @@ export class WorkoutPlayer {
       `;
 
       this.footerEl.innerHTML = '';
-      document.getElementById('btnRestMinus15')?.addEventListener('click', () => this.adjustRest(-15));
-      document.getElementById('btnRestPlus15')?.addEventListener('click', () => this.adjustRest(15));
-      document.getElementById('btnSkipRest')?.addEventListener('click', () => this.skipRest());
+      if (typeof document !== 'undefined') {
+        document.getElementById('btnRestMinus15')?.addEventListener('click', () => this.adjustRest(-15));
+        document.getElementById('btnRestPlus15')?.addEventListener('click', () => this.adjustRest(15));
+        document.getElementById('btnSkipRest')?.addEventListener('click', () => this.skipRest());
+      }
       return;
     }
 
@@ -365,12 +565,18 @@ export class WorkoutPlayer {
     const ex = item.exercise;
     const patternInfo = getExerciseMovementPattern(ex);
 
+    const plainPatternKey = getPlainPatternGlossaryKey(ex.movementPattern || patternInfo.pattern);
+    const patternLabelHtml = plainPatternKey
+      ? glossaryInlineButton(plainPatternKey, patternInfo.subType || patternInfo.label)
+      : escapeHtml(patternInfo.subType || patternInfo.label);
+    const tempoVal = ex.tempo || '3-1-1';
+
     this.bodyEl.innerHTML = `
       <div class="flex items-center justify-between gap-2 text-xs text-zinc-400 border-b border-zinc-800/80 pb-2.5 flex-wrap">
         <div class="flex items-center gap-2">
           <span>Exercise <strong class="text-white">${this.currentExerciseIndex + 1}</strong> of <strong class="text-white">${this.routine.exercises.length}</strong></span>
           <span class="text-zinc-600">·</span>
-          <span class="text-lime-300 font-bold font-mono">Set ${this.currentSetIndex + 1} of ${item.customSets}</span>
+          <span class="text-lime-300 font-bold font-mono">${glossaryInlineButton('sets', 'Set')} ${this.currentSetIndex + 1} of ${item.customSets}</span>
         </div>
         <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#090a0d] border border-zinc-800 text-[11px] font-mono text-lime-400" title="Total active workout session time">
           <span class="text-zinc-500">Session:</span>
@@ -385,24 +591,39 @@ export class WorkoutPlayer {
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-mono tracking-wide">
-              <span class="text-lime-400 font-semibold">${escapeHtml(patternInfo.subType || patternInfo.label)}</span>
+              <span class="text-lime-400 font-semibold">${patternLabelHtml}</span>
               <span class="text-zinc-500 text-[10px]">· ${escapeHtml(ex.equipment)}</span>
+              <span class="text-zinc-500 text-[10px]">· ${glossaryInlineButton('tempo', `${tempoVal} Tempo`, tempoVal)}</span>
             </div>
             <h3 class="text-base sm:text-lg font-bold text-white leading-snug break-words">${escapeHtml(ex.name)}</h3>
           </div>
           <div class="p-2 sm:p-2.5 rounded-xl bg-lime-950/70 border border-lime-400/40 text-center shrink-0">
             <span class="text-[10px] uppercase font-mono text-lime-400 block font-semibold">${item.isTimed ? 'Timed' : 'Target'}</span>
-            <span class="text-sm sm:text-base font-black font-mono text-white">${escapeHtml(item.customReps)}</span>
+            <span class="text-sm sm:text-base font-black font-mono text-white">${
+              item.isTimed
+                ? escapeHtml(item.customReps)
+                : `${escapeHtml(item.customReps.replace(/\s*reps$/i, ''))} ${glossaryInlineButton('reps', 'reps')}`
+            }</span>
           </div>
         </div>
 
-        <div class="text-xs text-zinc-300 bg-zinc-900/70 p-3 rounded-xl border border-zinc-800/80 leading-relaxed">
-          <strong class="text-lime-300 block mb-1">Coaching Form Cue${this.routine.difficulty === 'Beginner' ? 's' : ''}:</strong>
-          ${
-            this.routine.difficulty === 'Beginner' && Array.isArray(ex.coachingCues) && ex.coachingCues.length > 1
-              ? escapeHtml(ex.coachingCues.slice(0, 3).join(' · '))
-              : escapeHtml(ex.coachingCues[0] || 'Maintain smooth tempo and full range of motion.')
-          }
+        <div class="text-xs text-zinc-300 bg-zinc-900/70 p-3 rounded-xl border border-zinc-800/80 leading-relaxed space-y-1.5">
+          <div>
+            <strong class="text-lime-300 block mb-1">Coaching Form Cue${this.routine.difficulty === 'Beginner' ? 's' : ''}:</strong>
+            ${
+              this.routine.difficulty === 'Beginner' && Array.isArray(ex.coachingCues) && ex.coachingCues.length > 1
+                ? escapeHtml(ex.coachingCues.slice(0, 3).join(' · '))
+                : escapeHtml(ex.coachingCues[0] || 'Maintain smooth tempo and full range of motion.')
+            }
+          </div>
+          <div class="pt-1.5 border-t border-zinc-800/80 text-[11px] text-lime-200/90">
+            <strong class="text-lime-400">Effort cue (${escapeHtml(this.routine.loadPreference || 'Light')}):</strong>
+            ${escapeHtml(
+              this.routine.loadPreference === 'Heavy'
+                ? 'The last couple of reps should feel hard, but never at the cost of form.'
+                : 'Finish every set feeling you had a few reps left.'
+            )}
+          </div>
         </div>
 
         ${
@@ -425,17 +646,19 @@ export class WorkoutPlayer {
       </div>
     `;
 
-    // Mount visualizer for current exercise
-    const visMount = document.getElementById('playerVisualizerMount');
-    if (visMount) {
-      this.activeVisualizer = mountExerciseVisualizer(ex, visMount, { trainingMode: this.routine.trainingMode });
-    }
+    if (typeof document !== 'undefined') {
+      // Mount visualizer for current exercise
+      const visMount = document.getElementById('playerVisualizerMount');
+      if (visMount) {
+        this.activeVisualizer = mountExerciseVisualizer(ex, visMount, { trainingMode: this.routine.trainingMode });
+      }
 
-    if (item.isTimed) {
-      document.getElementById('btnResetTimer')?.addEventListener('click', () => {
-        this.secondsRemaining = item.durationSeconds || 60;
-        this._updateCountdownDisplay();
-      });
+      if (item.isTimed) {
+        document.getElementById('btnResetTimer')?.addEventListener('click', () => {
+          this.secondsRemaining = item.durationSeconds || 60;
+          this._updateCountdownDisplay();
+        });
+      }
     }
 
     const isFirstEx = this.currentExerciseIndex === 0;
@@ -452,15 +675,17 @@ export class WorkoutPlayer {
         Complete Set ✓
       </button>
 
-      <button type="button" id="btnSkipEx" class="min-h-[48px] py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold transition-colors ${
-        isLastEx ? 'opacity-30 pointer-events-none' : ''
+      <button type="button" id="btnSkipEx" class="min-h-[48px] py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition-colors" aria-label="${
+        isLastEx ? 'Skip final exercise and finish workout' : 'Skip exercise'
       }">
         Skip Ex
       </button>
     `;
 
-    document.getElementById('btnPrevEx')?.addEventListener('click', () => this.previousExercise());
-    document.getElementById('btnCompleteSet')?.addEventListener('click', () => this.completeSet());
-    document.getElementById('btnSkipEx')?.addEventListener('click', () => this.skipExercise());
+    if (typeof document !== 'undefined') {
+      document.getElementById('btnPrevEx')?.addEventListener('click', () => this.previousExercise());
+      document.getElementById('btnCompleteSet')?.addEventListener('click', () => this.completeSet());
+      document.getElementById('btnSkipEx')?.addEventListener('click', () => this.skipExercise());
+    }
   }
 }

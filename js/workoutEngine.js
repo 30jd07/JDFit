@@ -282,6 +282,7 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
     selectedEquipment,
     difficulty,
     trainingMode,
+    loadPreference = 'Light',
     previousExerciseIds,
     recentHistoryCounts = {}
   } = config;
@@ -717,61 +718,11 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
       ? `${difficulty} · ${modeDisplay} · ${chosenExercises.length} Exercises · ${durationMinutes} Mins`
       : `${difficulty} · ${modeDisplay} · ${chosenExercises.length} Exercises · ${durationMinutes} Mins`;
 
-  const exercises = chosenExercises.map((ex, idx) => {
-    let isTimed = false;
-    let repText = '';
-    let durationSeconds = undefined;
-    let restSeconds = 60;
+  const exercises = chosenExercises.map((ex, idx) =>
+    buildPrescribedExerciseItem(ex, idx, { difficulty, trainingMode })
+  );
 
-    const sets = getSetsForExercise(difficulty, trainingMode, ex.mechanics);
-    const beginnerRestBonus = difficulty === 'Beginner' ? 15 : 0;
-
-    if (trainingMode === 'cardio') {
-      isTimed = true;
-      repText = '1 min timed';
-      durationSeconds = 60;
-      restSeconds = 25;
-    } else if (trainingMode === 'fat_loss') {
-      isTimed = true;
-      repText = '40s circuit';
-      durationSeconds = 40;
-      restSeconds = difficulty === 'Beginner' ? 25 : 20;
-    } else if (trainingMode === 'muscle_gain') {
-      isTimed = false;
-      repText = ex.goalProtocols?.muscle_gain?.reps || '8-12 reps';
-      restSeconds = (ex.mechanics === 'Compound' ? 90 : 60) + beginnerRestBonus;
-    } else {
-      isTimed = false;
-      if (ex.equipment === 'Bodyweight') {
-        repText = ex.goalProtocols?.strength?.reps || '6-8 strict reps';
-        restSeconds = 120 + beginnerRestBonus;
-      } else {
-        repText = ex.goalProtocols?.strength?.reps || (ex.mechanics === 'Compound' ? '3-5 reps' : '5-6 reps');
-        restSeconds = (ex.mechanics === 'Compound' ? 150 : 120) + beginnerRestBonus;
-      }
-    }
-
-    const cues = Array.isArray(ex.coachingCues) ? ex.coachingCues : [];
-    const notes =
-      difficulty === 'Beginner' && cues.length > 1
-        ? cues.slice(0, 3).join(' · ')
-        : cues[0] || 'Focus on controlled eccentric tempo.';
-
-    return {
-      order: idx + 1,
-      exercise: ex,
-      customSets: sets,
-      customReps: repText,
-      isTimed,
-      durationSeconds,
-      customRestSeconds: restSeconds,
-      tempo: ex.tempo || '3-1-1',
-      notes,
-      completedSets: new Array(sets).fill(false)
-    };
-  });
-
-  return {
+  const baseRoutine = {
     id: `routine-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
     title: routineTitle,
     description: routineDescription,
@@ -781,10 +732,298 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
     estimatedMinutes: durationMinutes,
     difficulty,
     trainingMode,
+    loadPreference: loadPreference === 'Heavy' ? 'Heavy' : 'Light',
     modeDisplay,
     selectedEquipment: trainingMode === 'cardio' ? ['Bodyweight'] : selectedEquipment,
     isHomeOnly,
     createdAt: new Date().toISOString(),
     exercises
   };
+
+  return {
+    ...baseRoutine,
+    ...buildWarmUpAndCoolDown(baseRoutine)
+  };
 }
+
+/**
+ * Builds a complete prescribed exercise slot item for a given routine context.
+ * @param {object} ex
+ * @param {number} idx
+ * @param {{ difficulty: string, trainingMode: string }} opts
+ */
+export function buildPrescribedExerciseItem(ex, idx, { difficulty, trainingMode }) {
+  let isTimed = false;
+  let repText = '';
+  let durationSeconds = undefined;
+  let restSeconds = 60;
+
+  const sets = getSetsForExercise(difficulty, trainingMode, ex.mechanics);
+  const beginnerRestBonus = difficulty === 'Beginner' ? 15 : 0;
+
+  if (trainingMode === 'cardio') {
+    isTimed = true;
+    repText = '1 min timed';
+    durationSeconds = 60;
+    restSeconds = 25;
+  } else if (trainingMode === 'fat_loss') {
+    isTimed = true;
+    repText = '40s circuit';
+    durationSeconds = 40;
+    restSeconds = difficulty === 'Beginner' ? 25 : 20;
+  } else if (trainingMode === 'muscle_gain') {
+    isTimed = false;
+    repText = ex.goalProtocols?.muscle_gain?.reps || '8-12 reps';
+    restSeconds = (ex.mechanics === 'Compound' ? 90 : 60) + beginnerRestBonus;
+  } else {
+    isTimed = false;
+    if (difficulty === 'Beginner') {
+      repText = '8-12 reps';
+      restSeconds = (ex.mechanics === 'Compound' ? 150 : 120) + beginnerRestBonus;
+    } else if (ex.equipment === 'Bodyweight') {
+      repText = ex.goalProtocols?.strength?.reps || '6-8 strict reps';
+      restSeconds = 120 + beginnerRestBonus;
+    } else {
+      repText = ex.goalProtocols?.strength?.reps || (ex.mechanics === 'Compound' ? '3-5 reps' : '5-6 reps');
+      restSeconds = (ex.mechanics === 'Compound' ? 150 : 120) + beginnerRestBonus;
+    }
+  }
+
+  const cues = Array.isArray(ex.coachingCues) ? ex.coachingCues : [];
+  const notes =
+    difficulty === 'Beginner' && cues.length > 1
+      ? cues.slice(0, 3).join(' · ')
+      : cues[0] || 'Focus on controlled eccentric tempo.';
+
+  return {
+    order: idx + 1,
+    exercise: ex,
+    customSets: sets,
+    customReps: repText,
+    isTimed,
+    durationSeconds,
+    customRestSeconds: restSeconds,
+    tempo: ex.tempo || '3-1-1',
+    notes,
+    completedSets: new Array(sets).fill(false),
+    loggedSets: new Array(sets).fill(null)
+  };
+}
+
+function getExerciseDemandScore(ex) {
+  if (!ex) return 0;
+  let score = 0;
+  if (ex.difficulty === 'Intermediate') score += 20;
+  else if (ex.difficulty === 'Advanced') score += 40;
+
+  const equipScore = {
+    Machine: 2,
+    Cable: 4,
+    Bodyweight: ex.requiresBarOrFixture ? 13 : 5,
+    Dumbbell: 7,
+    'Pull-Up Bar': 13,
+    Barbell: 10
+  };
+  score += equipScore[ex.equipment] ?? 6;
+
+  if (ex.mechanics === 'Compound') score += 6;
+  if (ex.laterality === 'unilateral') score += 4;
+  if (ex.isCardio) score += 3;
+  return score;
+}
+
+/**
+ * Returns 2 swap alternatives (1 easier, 1 harder) for the same movement pattern & target muscles,
+ * strictly enforcing selectedEquipment and binary difficulty (Beginner vs Experienced).
+ *
+ * @param {object} exercise
+ * @param {object} options
+ * @param {string[]} options.selectedEquipment
+ * @param {'Beginner'|'Experienced'} options.difficulty
+ * @param {string[]} [options.excludeIds]
+ * @param {object[]} [options.exerciseCatalog]
+ * @returns {{ easier: object|null, harder: object|null }}
+ */
+export function getSwapAlternatives(
+  exercise,
+  { selectedEquipment, difficulty, excludeIds = [], exerciseCatalog = EXERCISES }
+) {
+  if (!exercise) return { easier: null, harder: null };
+  const excludeSet = new Set([...(excludeIds || []), exercise.id]);
+  const primarySet = new Set(exercise.primaryMuscles || []);
+  const currentScore = getExerciseDemandScore(exercise);
+
+  const isEligibleBase = cand =>
+    cand &&
+    cand.id !== exercise.id &&
+    exerciseMatchesEquipment(cand, selectedEquipment) &&
+    exerciseMatchesDifficulty(cand, difficulty);
+
+  const rankTier = cand => {
+    const samePattern =
+      cand.movementPattern === exercise.movementPattern ||
+      (cand.secondaryPatterns && cand.secondaryPatterns.includes(exercise.movementPattern));
+    const sameMuscle = (cand.primaryMuscles || []).some(m => primarySet.has(m));
+    if (samePattern && sameMuscle) return 1;
+    if (sameMuscle) return 2;
+    if (samePattern) return 3;
+    return 4;
+  };
+
+  let pool = exerciseCatalog.filter(cand => isEligibleBase(cand) && !excludeSet.has(cand.id));
+  if (pool.length < 2) {
+    const extra = exerciseCatalog.filter(cand => isEligibleBase(cand) && !pool.some(p => p.id === cand.id));
+    pool = [...pool, ...extra];
+  }
+
+  if (pool.length === 0) return { easier: null, harder: null };
+
+  const scored = pool.map(cand => ({
+    cand,
+    tier: rankTier(cand),
+    demand: getExerciseDemandScore(cand)
+  }));
+
+  // Pick 1 easier: prefer best tier + demand <= currentScore (closest or lowest), fallback to lowest demand
+  const easierCandidates = [...scored].sort((a, b) => {
+    const aEasier = a.demand <= currentScore ? 0 : 1;
+    const bEasier = b.demand <= currentScore ? 0 : 1;
+    if (aEasier !== bEasier) return aEasier - bEasier;
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.demand !== b.demand) return a.demand - b.demand;
+    return a.cand.id.localeCompare(b.cand.id);
+  });
+
+  const easierEntry = easierCandidates[0] || null;
+  const easier = easierEntry ? easierEntry.cand : null;
+
+  // Pick 1 harder: exclude easier, prefer best tier + demand > currentScore (or highest demand)
+  const remaining = scored.filter(entry => !easier || entry.cand.id !== easier.id);
+  const harderCandidates = [...remaining].sort((a, b) => {
+    const aHarder = a.demand > currentScore ? 0 : 1;
+    const bHarder = b.demand > currentScore ? 0 : 1;
+    if (aHarder !== bHarder) return aHarder - bHarder;
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.demand !== b.demand) return b.demand - a.demand;
+    return a.cand.id.localeCompare(b.cand.id);
+  });
+
+  const harder = harderCandidates[0] ? harderCandidates[0].cand : null;
+  return { easier, harder };
+}
+
+/**
+ * Replaces a single exercise slot in a routine without regenerating or modifying any other slot.
+ * @param {object} routine
+ * @param {number} slotIndex
+ * @param {object} replacementExercise
+ * @returns {object} updated routine
+ */
+export function swapRoutineExercise(routine, slotIndex, replacementExercise) {
+  if (!routine || !Array.isArray(routine.exercises) || slotIndex < 0 || slotIndex >= routine.exercises.length) {
+    return routine;
+  }
+  if (!replacementExercise) return routine;
+
+  const updatedExercises = routine.exercises.map((item, idx) =>
+    idx === slotIndex
+      ? buildPrescribedExerciseItem(replacementExercise, idx, {
+          difficulty: routine.difficulty,
+          trainingMode: routine.trainingMode
+        })
+      : item
+  );
+
+  const updatedRoutine = {
+    ...routine,
+    exercises: updatedExercises
+  };
+
+  return {
+    ...updatedRoutine,
+    ...buildWarmUpAndCoolDown(updatedRoutine)
+  };
+}
+
+const MUSCLE_STRETCH_MAP = {
+  chest: { name: 'Doorway Chest Stretch', cue: 'Place forearm on a doorframe and gently lean forward for 30s per side.' },
+  lats: { name: 'Overhead Side Reach', cue: 'Reach one arm overhead and lean gently to the side for 30s per side.' },
+  upper_back: { name: 'Hug-Yourself Upper Back Stretch', cue: 'Wrap both arms around your shoulders and gently round your upper back for 30s.' },
+  traps: { name: 'Gentle Neck & Trap Tilt', cue: 'Drop shoulders down and tilt ear gently toward shoulder for 25s per side.' },
+  shoulders: { name: 'Cross-Body Shoulder Stretch', cue: 'Bring one arm across your chest and hold gently above the elbow for 30s per side.' },
+  biceps: { name: 'Wall Bicep Stretch', cue: 'Press palm flat against a wall behind you with arm straight for 30s per side.' },
+  triceps: { name: 'Overhead Tricep Stretch', cue: 'Bend one elbow behind your head and gently press the elbow back for 30s per side.' },
+  forearms: { name: 'Wrist Flexor & Extensor Stretch', cue: 'Gently pull fingers back with arm straight for 20–30s per hand.' },
+  abs: { name: 'Gentle Cobra / Belly Stretch', cue: 'Lie on your stomach and prop softly onto elbows to stretch your abs for 30s.' },
+  obliques: { name: 'Seated Torso Twist', cue: 'Sit tall and gently rotate torso to each side for 25–30s.' },
+  lower_back: { name: "Child's Pose", cue: 'Kneel, sit hips back toward heels, and reach arms forward for 40s.' },
+  glutes: { name: 'Figure-Four Glute Stretch', cue: 'Cross ankle over opposite knee while seated or lying back for 30s per side.' },
+  quadriceps: { name: 'Standing Quad Stretch', cue: 'Hold one foot gently behind you with knees close together for 30s per leg.' },
+  hamstrings: { name: 'Seated Hamstring Stretch', cue: 'Extend one leg forward, keep back flat, and hinge slightly for 30s per leg.' },
+  calves: { name: 'Wall Calf Stretch', cue: 'Step one foot back with heel pressed down toward the floor for 30s per side.' }
+};
+
+/**
+ * Builds the 5-minute Warm-Up (general movement + first-exercise rehearsal) and
+ * 3-5 minute Cool-Down (muscle-specific static stretches) for a routine.
+ * @param {object} routine
+ */
+export function buildWarmUpAndCoolDown(routine) {
+  const exercises = Array.isArray(routine?.exercises) ? routine.exercises : [];
+  const firstEx = exercises[0]?.exercise || null;
+
+  const warmUp = {
+    durationLabel: '5 minutes',
+    steps: [
+      {
+        title: '2 mins light general movement',
+        detail: 'March in place, do easy arm circles, or walk briskly to warm up your joints and raise your heart rate gently.'
+      },
+      firstEx
+        ? {
+            title: `3 mins practice: ${firstEx.name}`,
+            detail:
+              firstEx.equipment === 'Bodyweight'
+                ? `Do 1–2 slow, easy warm-up sets of ${firstEx.name} at about half effort to practice smooth movement before starting.`
+                : `Rehearse ${firstEx.name} for 1–2 light or bodyweight practice sets with smooth control before using your working weight.`
+          }
+        : {
+            title: '3 mins gentle mobility',
+            detail: 'Move slowly through bodyweight squats, shoulder rolls, and hip hinges to get ready.'
+          }
+    ]
+  };
+
+  const trainedMuscles = [];
+  const seenMuscles = new Set();
+  exercises.forEach(item => {
+    const prim = item?.exercise?.primaryMuscles || [];
+    const sec = item?.exercise?.secondaryMuscles || [];
+    [...prim, ...sec].forEach(m => {
+      if (!seenMuscles.has(m) && MUSCLE_STRETCH_MAP[m]) {
+        seenMuscles.add(m);
+        trainedMuscles.push(m);
+      }
+    });
+  });
+
+  const selectedMusclesForStretch = trainedMuscles.slice(0, 5);
+  if (selectedMusclesForStretch.length === 0) {
+    selectedMusclesForStretch.push('chest', 'quadriceps', 'hamstrings', 'lower_back');
+  }
+
+  const stretches = selectedMusclesForStretch.map(m => ({
+    muscleId: m,
+    muscleName: MUSCLES[m]?.commonName || MUSCLES[m]?.name || m,
+    ...MUSCLE_STRETCH_MAP[m]
+  }));
+
+  const coolDown = {
+    durationLabel: '3–5 minutes',
+    stretches
+  };
+
+  return { warmUp, coolDown };
+}
+
+
