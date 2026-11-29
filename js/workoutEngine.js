@@ -282,7 +282,6 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
     selectedEquipment,
     difficulty,
     trainingMode,
-    loadPreference = 'Light',
     previousExerciseIds,
     recentHistoryCounts = {}
   } = config;
@@ -732,7 +731,6 @@ export function generateWorkout(config, exerciseCatalog = EXERCISES) {
     estimatedMinutes: durationMinutes,
     difficulty,
     trainingMode,
-    loadPreference: loadPreference === 'Heavy' ? 'Heavy' : 'Light',
     modeDisplay,
     selectedEquipment: trainingMode === 'cardio' ? ['Bodyweight'] : selectedEquipment,
     isHomeOnly,
@@ -976,8 +974,8 @@ export function buildWarmUpAndCoolDown(routine) {
     durationLabel: '5 minutes',
     steps: [
       {
-        title: '2 mins light general movement',
-        detail: 'March in place, do easy arm circles, or walk briskly to warm up your joints and raise your heart rate gently.'
+        title: '2 mins light movement',
+        detail: 'March in place, do easy arm circles, or walk briskly to warm up your joints gently.'
       },
       firstEx
         ? {

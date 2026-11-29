@@ -4,8 +4,8 @@
  */
 
 import { formatSeconds, soundFx, escapeHtml, calculateEstimatedCalories } from './utils.js';
-import { mountExerciseVisualizer, getExerciseMovementPattern } from './exerciseVisualizer.js';
-import { glossaryInlineButton, getPlainPatternGlossaryKey } from './glossary.js';
+import { mountExerciseVisualizer } from './exerciseVisualizer.js';
+import { glossaryInlineButton } from './glossary.js';
 
 export class WorkoutPlayer {
   /**
@@ -19,7 +19,6 @@ export class WorkoutPlayer {
    * @param {Function} [options.getBodyWeightKg]
    * @param {number|null} [options.bodyWeightKg]
    * @param {Function} options.onSessionUpdate
-   * @param {Function} [options.onWorkoutComplete]
    */
   constructor(options) {
     this.modalEl = options.modalElement;
@@ -31,7 +30,6 @@ export class WorkoutPlayer {
     this.getBodyWeightKg = typeof options.getBodyWeightKg === 'function' ? options.getBodyWeightKg : null;
     this.bodyWeightKg = options.bodyWeightKg ?? null;
     this.onSessionUpdate = options.onSessionUpdate || (() => {});
-    this.onWorkoutComplete = typeof options.onWorkoutComplete === 'function' ? options.onWorkoutComplete : null;
 
     this.routine = null;
     this.currentExerciseIndex = 0;
@@ -40,7 +38,6 @@ export class WorkoutPlayer {
     this.secondsRemaining = 0;
     this.totalSeconds = 0;
     this.isPaused = false;
-    this.hasSavedSession = false;
     this.activeVisualizer = null;
 
     this.stopwatchInterval = null;
@@ -62,7 +59,6 @@ export class WorkoutPlayer {
     this.phase = 'exercise';
     this.totalSeconds = 0;
     this.isPaused = false;
-    this.hasSavedSession = false;
 
     if (this.titleEl) {
       this.titleEl.textContent = routine.title;
@@ -293,56 +289,9 @@ export class WorkoutPlayer {
     }
   }
 
-  _buildSessionSnapshot() {
-    if (!this.routine) return null;
-    const exercises = (this.routine.exercises || []).map(item => {
-      const sets = [];
-      const count = item.customSets || (item.completedSets ? item.completedSets.length : 0);
-      for (let i = 0; i < count; i++) {
-        const logged = Array.isArray(item.loggedSets) ? item.loggedSets[i] : null;
-        const done = Boolean(item.completedSets?.[i]);
-        if (logged || done) {
-          sets.push({
-            setIndex: i,
-            reps: logged?.reps ?? null,
-            weightKg: logged?.weightKg ?? null
-          });
-        }
-      }
-      return {
-        id: item.exercise?.id,
-        name: item.exercise?.name,
-        equipment: item.exercise?.equipment,
-        customSets: item.customSets,
-        customReps: item.customReps,
-        isTimed: Boolean(item.isTimed),
-        sets
-      };
-    });
-
-    return {
-      routineId: this.routine.id,
-      timestamp: Date.now(),
-      dateIso: new Date().toISOString(),
-      title: this.routine.title,
-      trainingMode: this.routine.trainingMode,
-      modeDisplay: this.routine.modeDisplay || this.routine.trainingMode,
-      difficulty: this.routine.difficulty,
-      durationSeconds: this.totalSeconds,
-      exercises
-    };
-  }
-
   _finishWorkout() {
     this.phase = 'finished';
     this._clearIntervals();
-    if (!this.hasSavedSession && this.onWorkoutComplete) {
-      const snapshot = this._buildSessionSnapshot();
-      if (snapshot) {
-        this.hasSavedSession = true;
-        this.onWorkoutComplete(snapshot);
-      }
-    }
     soundFx.playVictoryFanfare();
     this._announce('Congratulations! You have completed the entire workout session.');
     this.render();
@@ -369,6 +318,44 @@ export class WorkoutPlayer {
         0
       );
 
+      let totalVolumeKg = 0;
+      let totalLoggedReps = 0;
+      const breakdownRows = this.routine.exercises.map(item => {
+        const setsList = [];
+        const count = item.customSets || (item.completedSets ? item.completedSets.length : 0);
+        for (let i = 0; i < count; i++) {
+          const logged = Array.isArray(item.loggedSets) ? item.loggedSets[i] : null;
+          const done = Boolean(item.completedSets?.[i]);
+          if (logged || done) {
+            const reps = Number.isFinite(logged?.reps) && logged.reps > 0 ? logged.reps : 0;
+            const weightKg = Number.isFinite(logged?.weightKg) && logged.weightKg > 0 ? logged.weightKg : 0;
+            if (reps > 0) totalLoggedReps += reps;
+            if (reps > 0 && weightKg > 0) totalVolumeKg += reps * weightKg;
+            if (weightKg > 0 && reps > 0) setsList.push(`${weightKg} kg × ${reps}`);
+            else if (reps > 0) setsList.push(`${reps} reps`);
+            else setsList.push(`Set ${i + 1} ✓`);
+          }
+        }
+        return {
+          name: item.exercise?.name || 'Exercise',
+          setsSummary: setsList.length > 0 ? setsList.join(', ') : `${item.completedSets?.filter(Boolean).length || 0}/${count} sets`
+        };
+      });
+
+      const roundedVolume = Math.round(totalVolumeKg * 10) / 10;
+      const volumeDisplay =
+        roundedVolume > 0
+          ? `${roundedVolume} kg`
+          : totalLoggedReps > 0
+            ? `${totalLoggedReps} reps`
+            : '0 kg';
+      const volumeSubtext =
+        roundedVolume > 0
+          ? 'Weight × reps lifted'
+          : totalLoggedReps > 0
+            ? 'Bodyweight reps logged'
+            : 'No weighted sets logged';
+
       const rawWeight = this.getBodyWeightKg ? this.getBodyWeightKg() : this.bodyWeightKg;
       const burn = calculateEstimatedCalories({
         trainingMode: this.routine.trainingMode,
@@ -392,7 +379,7 @@ export class WorkoutPlayer {
             </p>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+          <div class="grid grid-cols-2 gap-3 text-left">
             <div class="p-3.5 rounded-2xl bg-[#090a0d] border border-zinc-800 space-y-1">
               <span class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block font-semibold">Total Time</span>
               <span id="summaryTotalTime" class="text-xl font-black font-mono text-white tabular-nums block">${formatSeconds(this.totalSeconds)}</span>
@@ -405,6 +392,12 @@ export class WorkoutPlayer {
               <span class="text-[11px] text-zinc-400 block">${completedSets}/${totalSets} sets logged</span>
             </div>
 
+            <div class="p-3.5 rounded-2xl bg-[#090a0d] border border-zinc-800 space-y-1">
+              <span class="text-[10px] uppercase font-mono tracking-wider text-zinc-400 block font-semibold">Volume</span>
+              <span id="summaryVolumeValue" class="text-xl font-black font-mono text-white tabular-nums block">${escapeHtml(volumeDisplay)}</span>
+              <span class="text-[11px] text-zinc-400 block">${escapeHtml(volumeSubtext)}</span>
+            </div>
+
             <div class="p-3.5 rounded-2xl bg-lime-950/40 border border-lime-400/40 space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[10px] uppercase font-mono tracking-wider text-lime-300 font-semibold">Calories Burned</span>
@@ -412,6 +405,25 @@ export class WorkoutPlayer {
               </div>
               <span id="summaryCaloriesValue" class="text-xl font-black font-mono text-white tabular-nums block">~${burn.calories} kcal</span>
               <span id="summaryWeightBasis" class="text-[11px] text-zinc-300 block">${escapeHtml(weightSourceNote)}</span>
+            </div>
+          </div>
+
+          <div class="text-left">
+            <button type="button" id="btnToggleSummaryBreakdown" aria-expanded="false" class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#090a0d] border border-zinc-800 hover:border-lime-400/40 text-xs font-semibold text-lime-300 flex items-center justify-between transition-colors">
+              <span>See breakdown</span>
+              <span id="summaryBreakdownChevron" aria-hidden="true">▾</span>
+            </button>
+            <div id="summaryBreakdownBox" class="hidden mt-2 p-3.5 rounded-2xl bg-[#090a0d] border border-zinc-800 space-y-2">
+              ${breakdownRows
+                .map(
+                  row => `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 py-1.5 border-b last:border-b-0 border-zinc-800/70 text-xs">
+                  <span class="font-semibold text-zinc-200">${escapeHtml(row.name)}</span>
+                  <span class="font-mono text-[11px] text-lime-300">${escapeHtml(row.setsSummary)}</span>
+                </div>
+              `
+                )
+                .join('')}
             </div>
           </div>
 
@@ -435,6 +447,17 @@ export class WorkoutPlayer {
       if (typeof document !== 'undefined') {
         const btn = document.getElementById('btnFinishPlayer');
         if (btn) btn.onclick = () => this.close();
+
+        const toggleBtn = document.getElementById('btnToggleSummaryBreakdown');
+        const box = document.getElementById('summaryBreakdownBox');
+        const chevron = document.getElementById('summaryBreakdownChevron');
+        toggleBtn?.addEventListener('click', () => {
+          if (!box) return;
+          const willOpen = box.classList.contains('hidden');
+          box.classList.toggle('hidden');
+          toggleBtn.setAttribute('aria-expanded', willOpen.toString());
+          if (chevron) chevron.textContent = willOpen ? '▴' : '▾';
+        });
       }
       return;
     }
@@ -563,13 +586,7 @@ export class WorkoutPlayer {
     this._cleanupVisualizer();
     const item = this.routine.exercises[this.currentExerciseIndex];
     const ex = item.exercise;
-    const patternInfo = getExerciseMovementPattern(ex);
-
-    const plainPatternKey = getPlainPatternGlossaryKey(ex.movementPattern || patternInfo.pattern);
-    const patternLabelHtml = plainPatternKey
-      ? glossaryInlineButton(plainPatternKey, patternInfo.subType || patternInfo.label)
-      : escapeHtml(patternInfo.subType || patternInfo.label);
-    const tempoVal = ex.tempo || '3-1-1';
+    const oneLineCue = ex.coachingCues?.[0] || 'Maintain smooth control and full range of motion.';
 
     this.bodyEl.innerHTML = `
       <div class="flex items-center justify-between gap-2 text-xs text-zinc-400 border-b border-zinc-800/80 pb-2.5 flex-wrap">
@@ -588,17 +605,9 @@ export class WorkoutPlayer {
       <div id="playerVisualizerMount" class="w-full"></div>
 
       <div class="p-4 sm:p-5 rounded-2xl bg-[#090a0d]/90 border border-zinc-800 space-y-3">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-mono tracking-wide">
-              <span class="text-lime-400 font-semibold">${patternLabelHtml}</span>
-              <span class="text-zinc-500 text-[10px]">· ${escapeHtml(ex.equipment)}</span>
-              <span class="text-zinc-500 text-[10px]">· ${glossaryInlineButton('tempo', `${tempoVal} Tempo`, tempoVal)}</span>
-            </div>
-            <h3 class="text-base sm:text-lg font-bold text-white leading-snug break-words">${escapeHtml(ex.name)}</h3>
-          </div>
-          <div class="p-2 sm:p-2.5 rounded-xl bg-lime-950/70 border border-lime-400/40 text-center shrink-0">
-            <span class="text-[10px] uppercase font-mono text-lime-400 block font-semibold">${item.isTimed ? 'Timed' : 'Target'}</span>
+        <div class="flex items-center justify-between gap-3">
+          <h3 class="text-base sm:text-lg font-bold text-white leading-snug break-words min-w-0">${escapeHtml(ex.name)}</h3>
+          <div class="py-2 px-3 rounded-xl bg-lime-950/70 border border-lime-400/40 text-center shrink-0">
             <span class="text-sm sm:text-base font-black font-mono text-white">${
               item.isTimed
                 ? escapeHtml(item.customReps)
@@ -607,23 +616,8 @@ export class WorkoutPlayer {
           </div>
         </div>
 
-        <div class="text-xs text-zinc-300 bg-zinc-900/70 p-3 rounded-xl border border-zinc-800/80 leading-relaxed space-y-1.5">
-          <div>
-            <strong class="text-lime-300 block mb-1">Coaching Form Cue${this.routine.difficulty === 'Beginner' ? 's' : ''}:</strong>
-            ${
-              this.routine.difficulty === 'Beginner' && Array.isArray(ex.coachingCues) && ex.coachingCues.length > 1
-                ? escapeHtml(ex.coachingCues.slice(0, 3).join(' · '))
-                : escapeHtml(ex.coachingCues[0] || 'Maintain smooth tempo and full range of motion.')
-            }
-          </div>
-          <div class="pt-1.5 border-t border-zinc-800/80 text-[11px] text-lime-200/90">
-            <strong class="text-lime-400">Effort cue (${escapeHtml(this.routine.loadPreference || 'Light')}):</strong>
-            ${escapeHtml(
-              this.routine.loadPreference === 'Heavy'
-                ? 'The last couple of reps should feel hard, but never at the cost of form.'
-                : 'Finish every set feeling you had a few reps left.'
-            )}
-          </div>
+        <div class="text-xs text-zinc-300 bg-zinc-900/70 p-3 rounded-xl border border-zinc-800/80 leading-relaxed">
+          <strong class="text-lime-300">Form Cue:</strong> ${escapeHtml(oneLineCue)}
         </div>
 
         ${
@@ -647,10 +641,13 @@ export class WorkoutPlayer {
     `;
 
     if (typeof document !== 'undefined') {
-      // Mount visualizer for current exercise
+      // Mount visualizer for current exercise (compactForPlayer omits Tempo/laterality per Part 4.1)
       const visMount = document.getElementById('playerVisualizerMount');
       if (visMount) {
-        this.activeVisualizer = mountExerciseVisualizer(ex, visMount, { trainingMode: this.routine.trainingMode });
+        this.activeVisualizer = mountExerciseVisualizer(ex, visMount, {
+          trainingMode: this.routine.trainingMode,
+          compactForPlayer: true
+        });
       }
 
       if (item.isTimed) {

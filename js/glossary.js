@@ -283,8 +283,7 @@ export function closeGlossaryModal() {
   modal.classList.add('hidden');
   const playerOpen = !document.getElementById('playerModal')?.classList.contains('hidden');
   const calcOpen = !document.getElementById('calculatorModal')?.classList.contains('hidden');
-  const histOpen = !document.getElementById('historyModal')?.classList.contains('hidden');
-  if (!playerOpen && !calcOpen && !histOpen) {
+  if (!playerOpen && !calcOpen) {
     document.body.classList.remove('overflow-hidden');
   }
 }

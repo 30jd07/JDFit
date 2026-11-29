@@ -35,7 +35,7 @@ class MockStorage {
   }
 }
 
-function createPlayerHarness({ routine, weightKg = 70, onWorkoutComplete = null } = {}) {
+function createPlayerHarness({ routine, weightKg = 70 } = {}) {
   const bodyEl = { innerHTML: '' };
   const footerEl = { innerHTML: '' };
   const timerBadgeEl = { textContent: '0:00' };
@@ -51,8 +51,7 @@ function createPlayerHarness({ routine, weightKg = 70, onWorkoutComplete = null 
     titleElement: titleEl,
     liveRegionElement: liveEl,
     getBodyWeightKg: () => weightKg,
-    onSessionUpdate: () => {},
-    onWorkoutComplete
+    onSessionUpdate: () => {}
   });
 
   if (routine) {
@@ -107,11 +106,11 @@ describe('Beginner Upgrades — Part 1: Plain-English Layer', () => {
     expect(html).toContain('id="glossaryModal"');
   });
 
-  it('Test 2: Setup mode buttons display plain-English pre-selection 1-liners directly on the cards', () => {
+  it('Test 2: Setup mode buttons include plain-English 1-liners shown only on the selected mode', () => {
     const html = readProjectFile('index.html');
     expect(html).toContain('Get stronger at a few big lifts');
     expect(html).toContain('Build visible muscle');
-    expect(html).toContain('Burn the most calories');
+    expect(html).toContain('Burn the most energy');
     expect(html).toContain('Build stamina — no weights needed');
   });
 
@@ -125,8 +124,8 @@ describe('Beginner Upgrades — Part 1: Plain-English Layer', () => {
     expect(html).toContain('id="btnViewFront"');
     expect(html).toMatch(/id="btnViewFront"[^>]*>[\s\S]*?Front[\s\S]*?<\/button>/);
     expect(html).toMatch(/id="btnViewBack"[^>]*>[\s\S]*?Back[\s\S]*?<\/button>/);
-    expect(html).toContain('data-glossary="Anterior"');
-    expect(html).toContain('data-glossary="Posterior"');
+    expect(GLOSSARY_TERMS.Anterior).toBeTruthy();
+    expect(GLOSSARY_TERMS.Posterior).toBeTruthy();
 
     expect(html).toContain('less than 3 months of regular training');
     expect(html).toContain('Training regularly for 3+ months');
@@ -137,25 +136,33 @@ describe('Beginner Upgrades — Part 1: Plain-English Layer', () => {
   });
 });
 
-describe('Beginner Upgrades — Part 2: Load Preference, Logging, 1RM Warning, Strength Reps', () => {
-  it('Test 4: Load preference defaults to Light, persists Heavy, never suggests numeric weights, and logs reps + conditional weightKg', () => {
-    const store = new MockStorage();
-    const mgr = new StorageManager(store);
-    expect(mgr.getPreferences().loadPreference).toBe('Light');
-
-    mgr.savePreferences({ loadPreference: 'Heavy' });
-    expect(mgr.getPreferences().loadPreference).toBe('Heavy');
-
+describe('Beginner Upgrades — Part 2: Logging, 1RM Warning, Strength Reps', () => {
+  it('Test 4: Load Preference is completely removed, never suggests numeric weights, and logs reps + conditional weightKg', () => {
     const html = readProjectFile('index.html');
-    expect(html).toContain('Load preference — How heavy?');
-    expect(html).toContain('id="btnLoadLight"');
-    expect(html).toContain('id="btnLoadHeavy"');
+    const engineJs = readProjectFile('js/workoutEngine.js');
+    const mainJs = readProjectFile('js/main.js');
+    const playerJs = readProjectFile('js/player.js');
+    const storageJs = readProjectFile('js/storage.js');
+
+    [html, engineJs, mainJs, playerJs].forEach(src => {
+      expect(src).not.toContain('loadPreference');
+    });
+    expect(storageJs).not.toContain("loadPreference:");
+    expect(storageJs).toContain("delete merged.loadPreference");
+
+    [html, engineJs, mainJs, playerJs, storageJs].forEach(src => {
+      expect(src).not.toContain('btnLoadLight');
+      expect(src).not.toContain('btnLoadHeavy');
+      expect(src).not.toContain('helpLoadPref');
+      expect(src).not.toContain('(Light)');
+      expect(src).not.toContain('(Heavy)');
+    });
+    expect(html).not.toContain('Load preference');
+
     expect(html).toContain('do NOT test your true one-rep max');
     expect(html).toContain('heaviest weight you could lift once with good form');
 
     // Never suggest a numeric weight recommendation in workoutEngine or main.js
-    const engineJs = readProjectFile('js/workoutEngine.js');
-    const mainJs = readProjectFile('js/main.js');
     expect(engineJs).not.toMatch(/start with \d+|try \d+\s*(kg|lbs)/i);
     expect(mainJs).not.toMatch(/start with \d+|try \d+\s*(kg|lbs)/i);
 
@@ -166,8 +173,7 @@ describe('Beginner Upgrades — Part 2: Load Preference, Logging, 1RM Warning, S
       selectedMuscles: [],
       selectedEquipment: ['Bodyweight', 'Dumbbell'],
       difficulty: 'Beginner',
-      trainingMode: 'muscle_gain',
-      loadPreference: 'Light'
+      trainingMode: 'muscle_gain'
     });
     // Force known exercises at slots 0 and 1 for deterministic player UI assertions
     routine.exercises[0].exercise = bwEx;
@@ -308,133 +314,189 @@ describe('Beginner Upgrades — Part 4: Warm-Up, Cool-Down & Safety Line', () =>
   });
 });
 
-describe('Beginner Upgrades — Part 5: Progression & History', () => {
-  it('Test 8: Saves completed sessions, tracks total & weekly count, gives word-only progression after hitting top twice in a row, and resets cleanly', () => {
+describe('Text Streamlining & History Removal — Acceptance Tests 1–9', () => {
+  it('AT1: "A newbie who knows." appears once in header only; sub-heading is concise (<=10 words)', () => {
     const html = readProjectFile('index.html');
-    expect(html).toContain('id="streakBanner"');
-    expect(html).toContain('id="btnOpenHistory"');
-    expect(html).toContain('id="historyModal"');
+    const matches = html.match(/A newbie who knows\./g) || [];
+    // Once in visible body (header); meta description/og:description also carry brand tagline in <head>
+    const bodyHtml = html.split('<body')[1] || '';
+    const bodyMatches = bodyHtml.match(/A newbie who knows\./g) || [];
+    expect(bodyMatches).toHaveLength(1);
+    expect(matches.length).toBeGreaterThanOrEqual(1);
 
-    const store = new MockStorage();
-    const mgr = new StorageManager(store);
+    const subMatch = bodyHtml.match(/Generate Your Workout[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/);
+    expect(subMatch).toBeTruthy();
+    const subText = subMatch[1].trim();
+    expect(subText).toBe("Pick your options — we'll build your routine.");
+    expect(subText.split(/\s+/).length).toBeLessThanOrEqual(10);
 
-    const mondayMorning = new Date(2026, 10, 23, 9, 0, 0).getTime(); // Mon Nov 23, 2026
-    const wednesdayEvening = new Date(2026, 10, 25, 18, 0, 0).getTime(); // Wed Nov 25, 2026
-    const priorWeek = new Date(2026, 10, 18, 12, 0, 0).getTime(); // Wed Nov 18, 2026
-
-    // Session 1 (prior week): hit top of 8-12 (12 reps across all 3 sets) at 15 kg
-    mgr.saveCompletedSession({
-      routineId: 'r-1',
-      timestamp: priorWeek,
-      title: 'Session 1',
-      trainingMode: 'muscle_gain',
-      modeDisplay: 'Muscle Gain',
-      difficulty: 'Beginner',
-      durationSeconds: 1800,
-      exercises: [
-        {
-          id: 'db_bench_press',
-          name: 'Dumbbell Bench Press',
-          equipment: 'Dumbbell',
-          customSets: 3,
-          customReps: '8-12 reps',
-          sets: [
-            { setIndex: 0, reps: 12, weightKg: 15 },
-            { setIndex: 1, reps: 12, weightKg: 15 },
-            { setIndex: 2, reps: 12, weightKg: 15 }
-          ]
-        }
-      ]
-    });
-
-    // After 1st hit: should NOT yet say "go a little heavier" unconditionally
-    const afterOne = mgr.getExerciseProgressionSummary('db_bench_press', '8-12 reps', 'Dumbbell');
-    expect(afterOne.lastTimeText).toBe('Last time: 15 kg × 12, 12, 12');
-    expect(afterOne.hitTopTwice).toBe(false);
-    expect(afterOne.nextTimeSuggestion).toContain('same weight');
-
-    // Session 2 (this week): hit top of 8-12 a second time in a row
-    mgr.saveCompletedSession({
-      routineId: 'r-2',
-      timestamp: mondayMorning,
-      title: 'Session 2',
-      trainingMode: 'muscle_gain',
-      modeDisplay: 'Muscle Gain',
-      difficulty: 'Beginner',
-      durationSeconds: 1900,
-      exercises: [
-        {
-          id: 'db_bench_press',
-          name: 'Dumbbell Bench Press',
-          equipment: 'Dumbbell',
-          customSets: 3,
-          customReps: '8-12 reps',
-          sets: [
-            { setIndex: 0, reps: 12, weightKg: 15 },
-            { setIndex: 1, reps: 12, weightKg: 15 },
-            { setIndex: 2, reps: 12, weightKg: 15 }
-          ]
-        },
-        {
-          id: 'bw_pushup',
-          name: 'Push-Up',
-          equipment: 'Bodyweight',
-          customSets: 2,
-          customReps: '8-12 reps',
-          sets: [
-            { setIndex: 0, reps: 12, weightKg: null },
-            { setIndex: 1, reps: 12, weightKg: null }
-          ]
-        }
-      ]
-    });
-
-    const afterTwo = mgr.getExerciseProgressionSummary('db_bench_press', '8-12 reps', 'Dumbbell');
-    expect(afterTwo.hitTopTwice).toBe(true);
-    expect(afterTwo.nextTimeSuggestion).toContain('go a little heavier');
-    expect(afterTwo.nextTimeSuggestion).not.toMatch(/\d+\s*(kg|lbs)/i);
-
-    const stats = mgr.getCompletionStats(wednesdayEvening);
-    expect(stats).toEqual({ totalCompleted: 2, thisWeekCount: 1, weeklyGoal: 3 });
-
-    // Bodyweight twice-in-a-row progression recommends slower tempo or harder variation
-    mgr.saveCompletedSession({
-      routineId: 'r-3',
-      timestamp: wednesdayEvening - 1000,
-      title: 'Session 3',
-      trainingMode: 'muscle_gain',
-      modeDisplay: 'Muscle Gain',
-      difficulty: 'Beginner',
-      durationSeconds: 1200,
-      exercises: [
-        {
-          id: 'bw_pushup',
-          name: 'Push-Up',
-          equipment: 'Bodyweight',
-          customSets: 2,
-          customReps: '8-12 reps',
-          sets: [
-            { setIndex: 0, reps: 12, weightKg: null },
-            { setIndex: 1, reps: 12, weightKg: null }
-          ]
-        }
-      ]
-    });
-    const bwProg = mgr.getExerciseProgressionSummary('bw_pushup', '8-12 reps', 'Bodyweight');
-    expect(bwProg.hitTopTwice).toBe(true);
-    expect(bwProg.nextTimeSuggestion).toContain('harder variation');
-
-    mgr.clearAllData();
-    expect(mgr.getCompletedSessions()).toHaveLength(0);
-    expect(mgr.getCompletionStats(wednesdayEvening).totalCompleted).toBe(0);
+    expect(bodyHtml).toContain('© 2026 Knewbie');
+    expect(bodyHtml).not.toMatch(/© 2026 Knewbie[\s\S]*A newbie who knows\./);
   });
-});
 
-describe('Beginner Upgrades — Part 6 & Regressions', () => {
-  it('Test 9: Home Zero-Equip excludes Pull-Up Bar, calorie summary cites weight + time + METs, Skip Ex finishes final exercise', () => {
+  it('AT2: Setup screen hides helper sentences behind "?" toggles and hides unselected option descriptions', () => {
+    const html = readProjectFile('index.html');
     const mainJs = readProjectFile('js/main.js');
-    expect(mainJs).toContain("appState.selectedEquipment = ['Bodyweight']");
 
+    expect(html).not.toContain('id="modeDesc"');
+    expect(html).not.toContain('id="equipSubtitle"');
+    expect(html).not.toContain('Anatomical terms:');
+
+    ['helpDuration', 'helpMode', 'helpMuscles', 'helpDifficulty', 'helpEquipment', 'helpBodyWeight'].forEach(
+      helpId => {
+        expect(html).toContain(`data-help-target="${helpId}"`);
+        expect(html).toMatch(new RegExp(`id="${helpId}"[^>]*class="[^"]*hidden`));
+      }
+    );
+
+    // Unselected mode and difficulty descriptions are hidden in HTML & toggled in JS
+    expect(html).toContain('class="mode-oneliner hidden');
+    expect(html).toContain('class="diff-desc hidden');
+    expect(mainJs).toContain('isChecked\n            ? `<span class="equip-desc');
+
+    expect(html).toContain('Your body weight (kg)');
+    expect(html).toContain('placeholder="70 (default)"');
+  });
+
+  it('AT3: Collapsed workout cards omit Rep Protocol, level badge, Tempo/laterality, PRESCRIPTION, Compound badge, and Effort cue', () => {
+    const mainJs = readProjectFile('js/main.js');
+    const cardSection = mainJs.slice(
+      mainJs.indexOf('routine.exercises.forEach((item, idx) =>'),
+      mainJs.indexOf('// Swap Drawer Logic')
+    );
+
+    expect(cardSection).not.toContain('Rep Protocol');
+    expect(cardSection).not.toContain('Timed Interval');
+    expect(cardSection).not.toContain('PRESCRIPTION');
+    expect(cardSection).not.toContain('ex.difficulty');
+    expect(cardSection).not.toContain('ex.tempo');
+    expect(cardSection).not.toContain('ex.laterality');
+    expect(cardSection).not.toContain('ex.mechanics');
+    expect(cardSection).not.toContain('loadHint');
+    expect(cardSection).not.toContain('Last time');
+    expect(cardSection).not.toContain('Next time');
+    expect(cardSection).toContain('Know your form');
+    expect(cardSection).toContain('Swap');
+    expect(cardSection).toContain("Can't do this?");
+    expect(cardSection).toContain('Form Cue:');
+  });
+
+  it('AT4: Results header shows one summary line (with level once) and one fixed effort cue', () => {
+    const html = readProjectFile('index.html');
+    const mainJs = readProjectFile('js/main.js');
+
+    expect(html).not.toContain('id="resultsMetaBadge"');
+    expect(html).toContain('id="resultsSub"');
+    expect(html).toContain('id="resultsEffortCue"');
+    expect(mainJs).toContain("effortEl.textContent = 'Finish every set feeling you had a few reps left.';");
+    expect(mainJs).not.toContain('Heavy effort:');
+    expect(mainJs).not.toContain('Light effort:');
+  });
+
+  it('AT5: "Know your form" visualizer shows Setup/Stretch/Lockout/Loop + Tempo/laterality/Compound + Mechanics + Breathing Cue with no Form Cue or Effort cue', () => {
+    const visJs = readProjectFile('js/exerciseVisualizer.js');
+    expect(visJs).toContain('1. Setup');
+    expect(visJs).toContain('2. Stretch');
+    expect(visJs).toContain('3. Lockout');
+    expect(visJs).toContain('Loop ↺');
+    expect(visJs).toContain('Mechanics');
+    expect(visJs).toContain('Breathing Cue:');
+    expect(visJs).toContain('compactForPlayer');
+    expect(visJs).not.toContain('Form Cue');
+    expect(visJs).not.toContain('last couple of reps');
+  });
+
+  it('AT6: Guided Player exercise view removes Effort cue, Tempo, Target label, pattern/equipment; summary has Volume & collapsed "See breakdown"', () => {
+    const routine = generateWorkout({
+      durationMinutes: 30,
+      selectedMuscles: [],
+      selectedEquipment: ['Bodyweight', 'Dumbbell'],
+      difficulty: 'Beginner',
+      trainingMode: 'muscle_gain'
+    });
+    const dbEx = EXERCISES.find(e => e.equipment === 'Dumbbell' && e.difficulty === 'Beginner');
+    routine.exercises[0].exercise = dbEx;
+
+    const { player, bodyEl, footerEl } = createPlayerHarness({ routine, weightKg: 68 });
+    player.currentExerciseIndex = 0;
+    player.currentSetIndex = 0;
+    player.totalSeconds = 600;
+    player.render();
+
+    expect(bodyEl.innerHTML).toContain(dbEx.name);
+    expect(bodyEl.innerHTML).toContain('Form Cue:');
+    expect(bodyEl.innerHTML).not.toContain('Target');
+    expect(bodyEl.innerHTML).not.toContain('Tempo');
+    expect(bodyEl.innerHTML).not.toContain('Bilateral');
+    expect(bodyEl.innerHTML).not.toContain('Unilateral');
+    expect(bodyEl.innerHTML).not.toContain('Light effort');
+    expect(bodyEl.innerHTML).not.toContain('Heavy effort');
+    expect(footerEl.innerHTML).toContain('id="btnPrevEx"');
+    expect(footerEl.innerHTML).toContain('id="btnCompleteSet"');
+    expect(footerEl.innerHTML).toContain('id="btnSkipEx"');
+
+    // Log a weighted set, then skip to finish and inspect summary
+    player.completeSet();
+    player.submitSetLog('10', '20');
+    expect(player.phase).toBe('rest');
+
+    player.currentExerciseIndex = routine.exercises.length - 1;
+    player.skipExercise();
+    expect(player.phase).toBe('finished');
+
+    expect(bodyEl.innerHTML).toContain('id="summaryTotalTime"');
+    expect(bodyEl.innerHTML).toContain('id="summaryCompletedCount"');
+    expect(bodyEl.innerHTML).toContain('id="summaryVolumeValue"');
+    expect(bodyEl.innerHTML).toContain('200 kg');
+    expect(bodyEl.innerHTML).toContain('id="summaryCaloriesValue"');
+    expect(bodyEl.innerHTML).toContain('68 kg');
+    expect(bodyEl.innerHTML).toContain('data-glossary="METs"');
+    expect(bodyEl.innerHTML).toContain('id="btnToggleSummaryBreakdown"');
+    expect(bodyEl.innerHTML).toContain('See breakdown');
+    expect(bodyEl.innerHTML).toMatch(/id="summaryBreakdownBox" class="hidden/);
+  });
+
+  it('AT7: Warm-up renders 2 short lines and Cool-Down hides stretch instructions behind tap', () => {
+    const mainJs = readProjectFile('js/main.js');
+    const routine = generateWorkout({
+      durationMinutes: 45,
+      selectedMuscles: ['chest', 'triceps'],
+      selectedEquipment: FULL_GYM,
+      difficulty: 'Beginner',
+      trainingMode: 'muscle_gain'
+    });
+
+    expect(routine.warmUp.steps[0].title).toBe('2 mins light movement');
+    expect(routine.warmUp.steps[1].title).toBe(`3 mins practice: ${routine.exercises[0].exercise.name}`);
+    expect(mainJs).toContain('class="cooldown-stretch-cue hidden');
+    expect(mainJs).toContain("cueEl.classList.toggle('hidden')");
+  });
+
+  it('AT8 & AT9: History feature is completely removed while preferences, workoutHistory, and Home Zero-Equip regressions pass', () => {
+    const html = readProjectFile('index.html');
+    const mainJs = readProjectFile('js/main.js');
+    const playerJs = readProjectFile('js/player.js');
+    const storageJs = readProjectFile('js/storage.js');
+    const glossaryJs = readProjectFile('js/glossary.js');
+
+    [html, mainJs, playerJs, storageJs, glossaryJs].forEach(src => {
+      expect(src).not.toContain('historyModal');
+      expect(src).not.toContain('btnOpenHistory');
+      expect(src).not.toContain('streakBanner');
+      expect(src).not.toContain('getCompletedSessions');
+      expect(src).not.toContain('saveCompletedSession');
+      expect(src).not.toContain('getCompletionStats');
+      expect(src).not.toContain('getExerciseProgressionSummary');
+      expect(src).not.toContain('onWorkoutComplete');
+    });
+
+    // Reset copy no longer mentions workout history
+    expect(html).toContain('Reset saved preferences?');
+    expect(html).not.toMatch(/reset[\s\S]*workout history/i);
+    expect(mainJs).not.toMatch(/reset[\s\S]*workout history/i);
+
+    // Home Zero-Equip excludes Pull-Up Bar
+    expect(mainJs).toContain("appState.selectedEquipment = ['Bodyweight']");
     const homeRoutine = generateWorkout({
       durationMinutes: 45,
       selectedMuscles: [],
@@ -447,38 +509,16 @@ describe('Beginner Upgrades — Part 6 & Regressions', () => {
       expect(item.exercise.requiresBarOrFixture).not.toBe(true);
     });
 
-    let completedSnapshot = null;
-    const { player, bodyEl, footerEl } = createPlayerHarness({
-      routine: homeRoutine,
-      weightKg: 68,
-      onWorkoutComplete: snap => {
-        completedSnapshot = snap;
-      }
-    });
-
-    player.currentExerciseIndex = homeRoutine.exercises.length - 1;
-    player.totalSeconds = 600;
-    player.render();
-    expect(footerEl.innerHTML).toContain('id="btnSkipEx"');
-    expect(footerEl.innerHTML).not.toContain('id="btnSkipEx" class="opacity-30 pointer-events-none');
-
-    // Tapping Skip Ex on the final exercise finishes the workout & saves session once
-    player.skipExercise();
-    expect(player.phase).toBe('finished');
-    expect(completedSnapshot).toBeTruthy();
-    expect(bodyEl.innerHTML).toContain('68 kg');
-    expect(bodyEl.innerHTML).toContain('actual workout time');
-    expect(bodyEl.innerHTML).toContain('data-glossary="METs"');
-  });
-
-  it('Regressions 10–13: Preserves existing preferences/workoutHistory keys and keeps exercise catalog untouched', () => {
+    // StorageManager removes any legacy completedSessions.v1 and loadPreference while preserving other preferences & workoutHistory
     const store = new MockStorage();
+    store.setItem('knewbie.completedSessions.v1', JSON.stringify([{ routineId: 'old' }]));
     store.setItem(
       'knewbie.preferences.v1',
       JSON.stringify({
         durationMinutes: 60,
         trainingMode: 'muscle_gain',
         difficulty: 'Beginner',
+        loadPreference: 'Heavy',
         bodyWeightKg: 74,
         selectedMuscles: ['chest'],
         selectedEquipment: ['Bodyweight', 'Dumbbell']
@@ -491,6 +531,7 @@ describe('Beginner Upgrades — Part 6 & Regressions', () => {
     );
 
     const mgr = new StorageManager(store);
+    expect(store.getItem('knewbie.completedSessions.v1')).toBeNull();
     const prefs = mgr.getPreferences();
     expect(prefs.durationMinutes).toBe(60);
     expect(prefs.trainingMode).toBe('muscle_gain');
@@ -498,11 +539,11 @@ describe('Beginner Upgrades — Part 6 & Regressions', () => {
     expect(prefs.bodyWeightKg).toBe(74);
     expect(prefs.selectedMuscles).toEqual(['chest']);
     expect(prefs.selectedEquipment).toEqual(['Bodyweight', 'Dumbbell']);
-    expect(prefs.loadPreference).toBe('Light');
-
+    expect('loadPreference' in prefs).toBe(false);
+    expect(JSON.parse(store.getItem('knewbie.preferences.v1')).loadPreference).toBeUndefined();
     expect(mgr.getWorkoutHistory()).toEqual([{ timestamp: recentTs, exerciseIds: ['ex-a', 'ex-b'] }]);
 
-    // Catalog integrity: >= 150 exercises, binary/level tags intact
+    // Catalog integrity: >= 150 exercises, difficulty tags intact
     expect(EXERCISES.length).toBeGreaterThanOrEqual(150);
     EXERCISES.forEach(ex => {
       expect(['Beginner', 'Intermediate', 'Advanced']).toContain(ex.difficulty);

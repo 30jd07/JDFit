@@ -12,6 +12,7 @@ import {
   interpolatePose,
   renderSkeletalFrameSvg
 } from './exerciseAnimations.js';
+import { glossaryInlineButton } from './glossary.js';
 
 // =========================================================================
 // 1. MOVEMENT PATTERNS CATALOG & METADATA
@@ -419,13 +420,18 @@ export function mountExerciseVisualizer(exercise, containerEl, options = {}) {
   let elapsedMs = 0;
   let repCycleCount = 0;
 
+  const isPlayerMode = Boolean(options.compactForPlayer);
   const wrapperId = `vis-card-${Math.random().toString(36).slice(2, 8)}`;
   const initialSvg = renderSkeletalFrameSvg(spec.setup, spec, accentColor, 0.4, exercise);
   const breakdownText = exercise.biomechanicalBreakdown || patternInfo.description;
   const breathingText = exercise.breathingCue || patternInfo.breathingGuide;
-  const tempoText = exercise.tempo
-    ? `${exercise.tempo} Tempo · ${exercise.laterality === 'unilateral' ? 'Unilateral' : 'Bilateral'}`
-    : patternInfo.tempoGuide;
+  const tempoVal = exercise.tempo || '3-1-1';
+  const lateralityLabel = exercise.laterality === 'unilateral' ? 'Unilateral' : 'Bilateral';
+  const mechanicsTagHtml =
+    exercise.mechanics === 'Compound'
+      ? glossaryInlineButton('compound', 'Compound')
+      : 'Isolation';
+  const tempoMetaHtml = `${glossaryInlineButton('tempo', `${tempoVal} Tempo`, tempoVal)} · ${lateralityLabel}`;
 
   containerEl.innerHTML = `
     <div id="${wrapperId}" class="rounded-2xl bg-[#090a0d] border border-zinc-800 overflow-hidden shadow-lg transition-all" data-exercise-id="${exercise.id || ''}">
@@ -465,7 +471,7 @@ export function mountExerciseVisualizer(exercise, containerEl, options = {}) {
             <span class="w-1.5 h-1.5 rounded-full bg-lime-400 animate-ping shrink-0"></span>
             <span class="truncate">Live Form Loop (${tempoTiming.label})</span>
           </span>
-          <span class="vis-tempo-text text-zinc-300 hidden sm:inline shrink-0">${tempoText}</span>
+          ${isPlayerMode ? '' : `<span class="vis-tempo-text text-zinc-300 shrink-0">${tempoMetaHtml}</span>`}
         </div>
       </div>
 
@@ -490,7 +496,7 @@ export function mountExerciseVisualizer(exercise, containerEl, options = {}) {
         </div>
 
         <p class="vis-breakdown-text text-xs text-zinc-300 leading-relaxed">
-          <strong class="text-lime-400">Mechanics:</strong> ${breakdownText}
+          <strong class="text-lime-400">Mechanics${isPlayerMode ? '' : ` (${mechanicsTagHtml})`}:</strong> ${breakdownText}
         </p>
 
         <div class="vis-breathing-text text-xs text-zinc-300 leading-relaxed flex items-start gap-2">

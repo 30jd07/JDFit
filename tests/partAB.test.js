@@ -283,7 +283,7 @@ describe('Part 2 Acceptance Tests — End-of-Workout Calories Burned (Tests 9–
     const html = readProjectFile('index.html');
     const mainJs = readProjectFile('js/main.js');
 
-    expect(html).toContain('Your weight (kg)');
+    expect(html).toContain('Your body weight (kg)');
     expect(html).toContain('id="inputBodyWeight"');
     expect(html).not.toMatch(/kcal|calories burned/i);
     expect(mainJs).not.toMatch(/kcal|calculateEstimatedCalories/i);
